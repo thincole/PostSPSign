@@ -202,13 +202,21 @@ const initJobs = () => {
             const proxyObj = parseProxyHelper(t);
 
             try {
-              // Xử lý upload video trực tiếp
-              const result = await processLocalVideoUpload(task.video_path, {
-                cookie: t.cookie,
-                proxy: proxyObj,
-                caption: task.caption,
-                products: task.products,
-                country: t.country || 'vn'
+              // Xử lý upload video trực tiếp (kèm hard-timeout 6 phút để không bao giờ kẹt vĩnh viễn trong activeThreadIds)
+              let hardTimer = null;
+              const result = await Promise.race([
+                processLocalVideoUpload(task.video_path, {
+                  cookie: t.cookie,
+                  proxy: proxyObj,
+                  caption: task.caption,
+                  products: task.products,
+                  country: t.country || 'vn'
+                }),
+                new Promise((_, rej) => {
+                  hardTimer = setTimeout(() => rej(new Error('Upload task hard Timeout (360s) — tự nhả luồng để thử lại')), 360000);
+                })
+              ]).finally(() => {
+                if (hardTimer) clearTimeout(hardTimer);
               });
 
               // Reset bộ đếm lỗi của luồng khi post thành công
@@ -342,17 +350,19 @@ const initJobs = () => {
                 ]);
                 return;
               }
+              const isIllegalUserState =
+                String(errMsg).includes('98000074') ||
+                String(errMsg).includes('ErrorIllegalUserState');
               const isPermOrBannedErr =
                 String(errMsg).includes('8300050') ||
                 String(errMsg).includes('ERROR_PERMS') ||
-                String(errMsg).includes('98000074') ||
-                String(errMsg).includes('ErrorIllegalUserState');
+                isIllegalUserState;
               if (isPermOrBannedErr) {
-                errMsg = String(errMsg).includes('98000074')
-                  ? 'Lỗi 98000074 (ErrorIllegalUserState): Tài khoản Shopee đang bị hạn chế/khóa trạng thái — Đã tạm dừng & giữ nguyên video chờ'
+                errMsg = isIllegalUserState
+                  ? 'Lỗi 98000074 (ErrorIllegalUserState): Tài khoản Shopee đang bị hạn chế/khóa trạng thái — Đã tạm dừng, tắt kích hoạt TK & giữ nguyên video chờ'
                   : 'Lỗi 8300050 (ERROR_PERMS): Tài khoản mất quyền đăng Video hoặc Cookie hết hạn — Đã tạm dừng & giữ nguyên video chờ';
                 consecutiveFailures.delete(t.id);
-                await Promise.all([
+                const permTasks = [
                   VideoTask.updateStatus(task.id, 'pending', { error: null }),
                   Log.create({
                     username: t.username,
@@ -363,7 +373,20 @@ const initJobs = () => {
                   new Promise((res, rej) =>
                     db.run("UPDATE threads SET error = ?, status = 'paused' WHERE id = ?", [errMsg, t.id], err => err ? rej(err) : res())
                   )
-                ]);
+                ];
+                if (isIllegalUserState && t.user_id) {
+                  permTasks.push(
+                    new Promise((res, rej) =>
+                      db.run("UPDATE users SET is_active = 0 WHERE id = ?", [t.user_id], err => {
+                        if (!err) {
+                          console.log(`⛔ [Auto-Deactivate] Đã tự tắt kích hoạt tài khoản ${t.username} (#${t.user_id}) do lỗi 98000074`);
+                        }
+                        return err ? rej(err) : res();
+                      })
+                    )
+                  );
+                }
+                await Promise.all(permTasks);
                 return;
               }
               const isPhoneGatewayErr =

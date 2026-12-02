@@ -32,16 +32,23 @@ function recordRecentFailure(info) {
     recentFailures.splice(0, recentFailures.length - MAX_RECENT_FAILURES);
   }
 }
-const MAX_QUEUE_WAIT_MS = parseInt(process.env.GATEWAY_MAX_QUEUE_WAIT_MS || '180000', 10) || 180000;
-const MAX_QUEUE_TOTAL = parseInt(process.env.GATEWAY_MAX_QUEUE_TOTAL || '300', 10) || 300;
-const SAMSUNG_SLOT_WEIGHT = Math.max(1, parseInt(process.env.GATEWAY_SAMSUNG_WEIGHT || '2', 10) || 2);
-const NOTE8_SLOT_WEIGHT = Math.max(1, parseInt(process.env.GATEWAY_NOTE8_WEIGHT || '1', 10) || 1);
-const TIGER_SLOT_WEIGHT = Math.max(1, parseInt(process.env.GATEWAY_TIGER_WEIGHT || '1', 10) || 1);
+function parseWeightEnv(val, fallback) {
+  const n = parseFloat(val);
+  return Number.isFinite(n) && n >= 0.5 ? n : fallback;
+}
+const MAX_QUEUE_WAIT_MS = parseInt(process.env.GATEWAY_MAX_QUEUE_WAIT_MS || '300000', 10) || 300000;
+const MAX_QUEUE_TOTAL = parseInt(process.env.GATEWAY_MAX_QUEUE_TOTAL || '600', 10) || 600;
+const HAS_CUSTOM_SAMSUNG_WEIGHT = Boolean(process.env.GATEWAY_SAMSUNG_WEIGHT);
+const SAMSUNG_SLOT_WEIGHT = parseWeightEnv(process.env.GATEWAY_SAMSUNG_WEIGHT, 1.3);
+const SAMSUNG_HIGH_WEIGHT = parseWeightEnv(process.env.GATEWAY_SAMSUNG_HIGH_WEIGHT, 1.35); // S20/S21+/S22/S23/S24 Ultra/12GB (vd SM-G981N)
+const SAMSUNG_MID_WEIGHT = parseWeightEnv(process.env.GATEWAY_SAMSUNG_MID_WEIGHT, 1.25);   // S20/S21 FE 8GB (vd SM-G990E)
+const NOTE8_SLOT_WEIGHT = parseWeightEnv(process.env.GATEWAY_NOTE8_WEIGHT, 1.0);
+const TIGER_SLOT_WEIGHT = parseWeightEnv(process.env.GATEWAY_TIGER_WEIGHT, 1.0);
 const PRIMARY_GRACE_MS = Math.max(0, parseInt(process.env.GATEWAY_PRIMARY_GRACE_MS || '3000', 10) || 3000);
 const STRICT_NO_BORROW = process.env.GATEWAY_STRICT_NO_BORROW === '1';
 const GROUP_OFFLINE_BORROW_MS = Math.max(0, parseInt(process.env.GATEWAY_GROUP_OFFLINE_BORROW_MS || '15000', 10) || 15000);
 const groupOfflineSince = new Map(); // group -> first timestamp when 0 online urls in group
-const DEAD_PHONE_COOLDOWN_MS = Math.max(15000, parseInt(process.env.GATEWAY_DEAD_PHONE_COOLDOWN_MS || '90000', 10) || 90000);
+const DEAD_PHONE_COOLDOWN_MS = Math.max(5000, parseInt(process.env.GATEWAY_DEAD_PHONE_COOLDOWN_MS || '15000', 10) || 15000);
 const deadPhoneUntil = new Map(); // localUrl -> timestamp until quarantined after conn lost
 
 function isConnLostErr(err) {
@@ -181,14 +188,15 @@ function getClientKey(req) {
 
 function recordPortStat(assignedUrl, type, userId = '', ok = true) {
   if (!assignedUrl) return;
-  const serial = adbService.getSerialForUrl(assignedUrl) || 'unknown';
+  const serial = adbService.getSerialForUrl(assignedUrl) || '';
+  if (!serial || serial === 'unknown') return;
   const group = adbService.getDeviceGroupForUrl(assignedUrl);
   const prof = adbService.getProfileForUrl(assignedUrl);
   const existingGroup = userId ? stickyUserGroupMap.get(userId) : null;
   if (userId && existingGroup && existingGroup !== group) {
     crossGroupViolations++;
   }
-  const entry = statsByPort.get(assignedUrl) || {
+  const entry = statsByPort.get(serial) || {
     url: assignedUrl,
     serial,
     group,
@@ -202,6 +210,7 @@ function recordPortStat(assignedUrl, type, userId = '', ok = true) {
     lastUserId: '',
     lastAt: null
   };
+  entry.url = assignedUrl;
   entry.serial = serial;
   entry.group = group;
   entry.model = prof?.model || prof?.deviceModel || entry.model;
@@ -217,7 +226,7 @@ function recordPortStat(assignedUrl, type, userId = '', ok = true) {
     entry.lastUserId = userId;
   }
   entry.lastAt = new Date().toISOString();
-  statsByPort.set(assignedUrl, entry);
+  statsByPort.set(serial, entry);
 }
 
 function getLocalPhoneUrl() {
@@ -255,7 +264,7 @@ function getCanonicalGroupSlots(activeUrls) {
     : activeUrls.map(u => adbService.getDeviceGroupForUrl(u));
   const slots = [];
   for (const grp of baseGroups) {
-    const w = getGroupWeight(grp);
+    const w = Math.max(1, Math.round(getGroupWeight(grp) * 10));
     for (let i = 0; i < w; i++) slots.push(grp);
   }
   return slots;
@@ -274,8 +283,161 @@ function getRealSelectedSerials(activeUrls) {
   return fromUrls;
 }
 
+function getModelForSerial(serial = '') {
+  if (!serial) return '';
+  const fromMap = adbService._deviceModelMap && typeof adbService._deviceModelMap.get === 'function'
+    ? adbService._deviceModelMap.get(serial)
+    : '';
+  if (fromMap) return String(fromMap).toUpperCase();
+  for (const entry of statsByPort.values()) {
+    if (entry && entry.serial === serial && entry.model) {
+      return String(entry.model).toUpperCase();
+    }
+  }
+  return '';
+}
+
 function getSerialWeight(serial = '') {
-  return getGroupWeight(getGroupForSerial(serial));
+  const grp = getGroupForSerial(serial);
+  if (grp === 'NOTE8') return NOTE8_SLOT_WEIGHT;
+  if (grp === 'TIGER') return TIGER_SLOT_WEIGHT;
+  if (grp.startsWith('SAMSUNG_')) {
+    if (HAS_CUSTOM_SAMSUNG_WEIGHT) return SAMSUNG_SLOT_WEIGHT;
+    const model = getModelForSerial(serial).replace(/[\s_]+/g, '-');
+    if (/SM-G98[168]|SM-G998|SM-S9[0-3]/.test(model)) {
+      return SAMSUNG_HIGH_WEIGHT;
+    }
+    if (/SM-G99[016]|SM-G78[01]/.test(model)) {
+      return SAMSUNG_MID_WEIGHT;
+    }
+    return SAMSUNG_SLOT_WEIGHT;
+  }
+  return getGroupWeight(grp);
+}
+
+let _lastRebalancedSignature = '';
+
+function computeSelectionSignature(selectedSerials = []) {
+  return [...selectedSerials]
+    .sort()
+    .map(s => `${s}:${getGroupForSerial(s)}:${getSerialWeight(s)}`)
+    .join('|');
+}
+
+function rebalanceStickyRouting(activeUrls = [], { force = false } = {}) {
+  const selectedSerials = getRealSelectedSerials(activeUrls);
+  if (selectedSerials.length < 2 || stickyUserMap.size === 0) {
+    return { moved: 0, total: stickyUserMap.size, reason: 'not_enough_devices' };
+  }
+
+  const selectedSet = new Set(selectedSerials);
+  const onlineSerialSet = new Set();
+  for (const u of activeUrls || []) {
+    const s = adbService.getSerialForUrl(u);
+    if (s) onlineSerialSet.add(s);
+  }
+
+  // Đồng bộ group & backupSerial theo dòng máy (vd SAMSUNG_SM_G990E / SAMSUNG_SM_G781N) cho các pin đang nằm trên máy được chọn
+  let metadataUpdated = false;
+  for (const [uid, rec] of stickyUserMap.entries()) {
+    if (!rec || !rec.serial || !selectedSet.has(rec.serial)) continue;
+    const liveGroup = getGroupForSerial(rec.serial);
+    if (rec.group !== liveGroup) {
+      rec.group = liveGroup;
+      stickyUserGroupMap.set(uid, liveGroup);
+      metadataUpdated = true;
+    }
+    const sameGroupPeers = selectedSerials.filter(s => s !== rec.serial && getGroupForSerial(s) === liveGroup);
+    if (sameGroupPeers.length > 0 && (!rec.backupSerial || !sameGroupPeers.includes(rec.backupSerial))) {
+      rec.backupSerial = pickBackupSerialInGroup(rec.serial, liveGroup, selectedSerials, uid, onlineSerialSet);
+      metadataUpdated = true;
+    } else if (sameGroupPeers.length === 0 && rec.backupSerial) {
+      rec.backupSerial = null;
+      metadataUpdated = true;
+    }
+  }
+
+  const totalWeight = selectedSerials.reduce((acc, s) => acc + getSerialWeight(s), 0);
+  if (totalWeight <= 0) return { moved: 0, total: stickyUserMap.size, reason: 'zero_weight' };
+
+  const targetBySerial = new Map();
+  for (const s of selectedSerials) {
+    targetBySerial.set(s, (stickyUserMap.size * getSerialWeight(s)) / totalWeight);
+  }
+
+  // Gom danh sách userId theo từng serial hiện tại
+  const usersBySerial = new Map();
+  const orphanUsers = [];
+  for (const [uid, rec] of stickyUserMap.entries()) {
+    if (!rec || !rec.serial || !selectedSet.has(rec.serial)) {
+      orphanUsers.push(uid);
+      continue;
+    }
+    if (!usersBySerial.has(rec.serial)) usersBySerial.set(rec.serial, []);
+    usersBySerial.get(rec.serial).push(uid);
+  }
+
+  // Kiểm tra độ lệch: tái cân bằng nếu force=true, có orphan, có serial vượt quá 12% mục tiêu, hoặc có máy mới đang 0 nick
+  let isSkewed = orphanUsers.length > 0;
+  if (!isSkewed) {
+    for (const s of selectedSerials) {
+      const cur = (usersBySerial.get(s) || []).length;
+      const tgt = targetBySerial.get(s) || 0;
+      if ((tgt > 0 && cur > Math.ceil(tgt * 1.12) + 2) || (tgt >= 5 && cur === 0)) {
+        isSkewed = true;
+        break;
+      }
+    }
+  }
+  _lastRebalancedSignature = computeSelectionSignature(selectedSerials);
+  if (!force && !isSkewed) {
+    if (metadataUpdated) scheduleSaveStickyRouting();
+    return { moved: 0, total: stickyUserMap.size, metadataUpdated, reason: 'already_balanced' };
+  }
+
+  // Chỉ rút phần dư từ các serial quá tải (giữ nguyên đa số pin cũ để tránh xáo trộn fingerprint)
+  const toReassign = [...orphanUsers];
+  for (const s of selectedSerials) {
+    const list = usersBySerial.get(s) || [];
+    const cap = Math.ceil(targetBySerial.get(s) || 0);
+    if (list.length > cap) {
+      list.sort((a, b) => hashUserId(`rebal:${a}`) - hashUserId(`rebal:${b}`));
+      const excess = list.slice(cap);
+      toReassign.push(...excess);
+    }
+  }
+
+  if (toReassign.length === 0) {
+    return { moved: 0, total: stickyUserMap.size, reason: 'no_excess' };
+  }
+
+  // Xóa tạm các user cần chuyển trước khi gán lại để loadMap phản ánh đúng tải còn lại
+  for (const uid of toReassign) {
+    stickyUserMap.delete(uid);
+    stickyUserGroupMap.delete(uid);
+  }
+
+  const now = Date.now();
+  for (const uid of toReassign) {
+    const nextPrimary = pickLeastLoadedSerial(selectedSerials, uid, onlineSerialSet);
+    const nextGroup = getGroupForSerial(nextPrimary);
+    const nextBackup = pickBackupSerialInGroup(nextPrimary, nextGroup, selectedSerials, uid, onlineSerialSet);
+    stickyUserMap.set(uid, {
+      serial: nextPrimary,
+      backupSerial: nextBackup,
+      group: nextGroup,
+      updatedAt: now
+    });
+    stickyUserGroupMap.set(uid, nextGroup);
+  }
+
+  scheduleSaveStickyRouting();
+  const afterSummary = {};
+  for (const rec of stickyUserMap.values()) {
+    if (rec?.serial) afterSummary[rec.serial] = (afterSummary[rec.serial] || 0) + 1;
+  }
+  console.log(`⚖️ [PhoneSign Gateway] Đã cân bằng tải sticky theo cấu hình máy (chuyển ${toReassign.length}/${stickyUserMap.size} TK):`, JSON.stringify(afterSummary));
+  return { moved: toReassign.length, total: stickyUserMap.size, distribution: afterSummary };
 }
 
 function getPrimaryLoadBySerial() {
@@ -344,6 +506,15 @@ function pickBackupSerialInGroup(primarySerial, group, allSerials, userId, onlin
 
 function ensureStickyPinForUser(userId, activeUrls) {
   const selectedSerials = getRealSelectedSerials(activeUrls);
+  if (selectedSerials.length >= 2) {
+    const sig = computeSelectionSignature(selectedSerials);
+    if (sig !== _lastRebalancedSignature) {
+      _lastRebalancedSignature = sig;
+      try {
+        rebalanceStickyRouting(activeUrls, { force: false });
+      } catch (_) {}
+    }
+  }
   const selectedSet = new Set(selectedSerials);
   const onlineSerialSet = new Set();
   for (const u of activeUrls || []) {
@@ -353,6 +524,14 @@ function ensureStickyPinForUser(userId, activeUrls) {
 
   let pin = stickyUserMap.get(userId);
   if (pin) {
+    let changed = false;
+    if (pin.serial && selectedSet.has(pin.serial)) {
+      const liveGroup = getGroupForSerial(pin.serial);
+      if (pin.group !== liveGroup) {
+        pin.group = liveGroup;
+        changed = true;
+      }
+    }
     // Nếu chủ máy đã bỏ tích hẳn TOÀN BỘ nhóm cũ khỏi selectedSerials -> gán lại sạch sang máy đang chọn.
     // Nếu nhóm cũ vẫn còn trong selectedSerials (kể cả máy gốc đang nháy USB tạm) -> giữ nguyên nhóm, không nhảy chéo dòng.
     const sameGroupSelected = selectedSerials.filter(s => getGroupForSerial(s) === pin.group);
@@ -366,7 +545,6 @@ function ensureStickyPinForUser(userId, activeUrls) {
       scheduleSaveStickyRouting();
       return pin;
     }
-    let changed = false;
     if (selectedSet.size > 0 && !selectedSet.has(pin.serial) && sameGroupSelected.length > 0) {
       // Chỉ 1 máy lẻ trong cùng nhóm bị bỏ tích -> chuyển primary sang máy cùng dòng còn lại
       pin.serial = pickLeastLoadedSerial(sameGroupSelected, userId, onlineSerialSet);
@@ -374,7 +552,7 @@ function ensureStickyPinForUser(userId, activeUrls) {
     }
     if (
       sameGroupSelected.length > 1 &&
-      (!pin.backupSerial || pin.backupSerial === pin.serial || !selectedSet.has(pin.backupSerial))
+      (!pin.backupSerial || pin.backupSerial === pin.serial || !selectedSet.has(pin.backupSerial) || getGroupForSerial(pin.backupSerial) !== pin.group)
     ) {
       pin.backupSerial = pickBackupSerialInGroup(pin.serial, pin.group, sameGroupSelected, userId, onlineSerialSet);
       changed = true;
@@ -775,10 +953,20 @@ async function callLocalPhoneWithRetry(requestFn, preferredUrl = null) {
   } catch (err) {
     const isConnLost = isConnLostErr(err);
     if (preferredUrl) {
+      let alreadyAliveAfterForward = false;
       if (isConnLost) {
-        await adbService.ensureForwardForUrl(targetLocalUrl).catch(() => false);
+        const rebound = await adbService.ensureForwardForUrl(targetLocalUrl).catch(() => false);
+        if (rebound) {
+          // Chỉ kiểm tra xem App Shopee trong máy còn sống không — tránh am force-stop oan gây nóng máy & safemode khi chỉ rớt adb forward!
+          const dbg = await adbService._queryDebugInfo(targetLocalUrl, 1200).catch(() => null);
+          if (dbg && dbg.sdk_loaded) {
+            alreadyAliveAfterForward = true;
+          }
+        }
       }
-      await adbService.restartShopeeAppForSign(targetLocalUrl, null, null, isConnLost);
+      if (!alreadyAliveAfterForward) {
+        await adbService.restartShopeeAppForSign(targetLocalUrl, null, null, isConnLost);
+      }
       try {
         const retryRes = await requestFn(targetLocalUrl);
         markPhoneHealthy(targetLocalUrl);
@@ -1149,12 +1337,23 @@ async function handleCreatePost(req, res) {
 }
 
 function handleRoutingStats(req, res) {
+  const activeUrls = adbService.getActiveLocalSignUrls();
+  const liveUrlBySerial = new Map();
+  for (const u of activeUrls) {
+    const s = adbService.getSerialForUrl(u);
+    if (s && s !== 'unknown') liveUrlBySerial.set(s, u);
+  }
   const ports = [];
-  for (const [url, entry] of statsByPort.entries()) {
+  for (const [, entry] of statsByPort.entries()) {
+    if (!entry || !entry.serial || entry.serial === 'unknown') continue;
+    const liveUrl = liveUrlBySerial.get(entry.serial);
+    if (liveUrlBySerial.size > 0 && !liveUrl) continue;
+    const resolvedUrl = liveUrl || entry.url;
+    const resolvedGroup = liveUrl ? adbService.getDeviceGroupForUrl(liveUrl) : entry.group;
     ports.push({
-      url: entry.url,
+      url: resolvedUrl,
       serial: entry.serial,
-      group: entry.group,
+      group: resolvedGroup,
       model: entry.model,
       sdkInt: entry.sdkInt,
       appVersion: entry.appVersion,
@@ -1175,7 +1374,6 @@ function handleRoutingStats(req, res) {
   }
   const waitQueueByGroup = {};
   const waitQueueByClient = {};
-  const activeUrls = adbService.getActiveLocalSignUrls();
   for (const item of waitQueue) {
     const pin = item.userId ? stickyUserMap.get(item.userId) : null;
     const grp = pin ? pin.group : 'ANY';
@@ -1196,6 +1394,10 @@ function handleRoutingStats(req, res) {
       active418UsersCount++;
     }
   }
+  const weightsBySerial = {};
+  for (const s of getRealSelectedSerials(activeUrls)) {
+    weightsBySerial[s] = getSerialWeight(s);
+  }
   return res.json({
     code: 0,
     activeUrls,
@@ -1211,10 +1413,25 @@ function handleRoutingStats(req, res) {
     stickyUsersTotal: stickyUserMap.size,
     stickyUsersByGroup: groupSummary,
     stickyUsersBySerial: serialSummary,
+    weightsBySerial,
     crossGroupViolations,
     recentFailures: recentFailures.slice(-30),
     ports
   });
+}
+
+function handleRebalanceSticky(req, res) {
+  try {
+    const activeUrls = adbService.getActiveLocalSignUrls();
+    const force = req.body?.force !== false;
+    const result = rebalanceStickyRouting(activeUrls, { force });
+    if (result.moved > 0) {
+      flushStickyRoutingSync();
+    }
+    return res.json({ code: 0, ...result });
+  } catch (err) {
+    return res.status(500).json({ code: 1, error: err.message });
+  }
 }
 
 async function handleGenerateToken(req, res) {
@@ -1249,6 +1466,7 @@ function createGatewayRouter() {
   router.get('/debug_info', handleDebugInfo);
   router.post('/debug_info', handleDebugInfo);
   router.get('/routing_stats', handleRoutingStats);
+  router.post('/rebalance_sticky', handleRebalanceSticky);
   router.get('/health', handleGatewayHealth);
   router.post('/generate_token', handleGenerateToken);
   router.get('/generate_token', handleGenerateToken);
@@ -1310,6 +1528,9 @@ module.exports = {
   createGatewayRouter,
   startGatewayListeners,
   enqueuePhoneTask,
+  rebalanceStickyRouting,
+  flushStickyRoutingSync,
+  markPhoneHealthy,
   _internal: {
     getCandidateUrlsForUser,
     pickIdlePhoneUrlForUser,

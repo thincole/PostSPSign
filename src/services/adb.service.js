@@ -11,15 +11,15 @@ const noKeepAliveAgent = new http.Agent({ keepAlive: false });
 const gatewayKeepAliveAgent = new http.Agent({
   keepAlive: true,
   keepAliveMsecs: 15000,
-  maxSockets: 100,
-  maxFreeSockets: 32,
+  maxSockets: 160,
+  maxFreeSockets: 48,
   timeout: 300000
 });
 const httpsGatewayKeepAliveAgent = new https.Agent({
   keepAlive: true,
   keepAliveMsecs: 15000,
-  maxSockets: 100,
-  maxFreeSockets: 32,
+  maxSockets: 160,
+  maxFreeSockets: 48,
   timeout: 300000
 });
 const SELECTED_DEVICES_PATH = path.join(__dirname, '../database/adb_selected_devices.json');
@@ -263,7 +263,36 @@ class AdbService {
     });
   }
 
-  runCommandWithServerPort(serverPort, args, timeoutMs = 15000) {
+  async _ensureAdbDaemonStarted(serverPort) {
+    const portKey = String(serverPort || this.primaryAdbPort || '5048').trim();
+    if (!this._daemonStartInFlight) this._daemonStartInFlight = new Map();
+    if (this._daemonStartInFlight.has(portKey)) {
+      return this._daemonStartInFlight.get(portKey);
+    }
+    const alreadyOpen = await this._isLocalPortOpen(portKey, 150);
+    if (alreadyOpen) return true;
+
+    const bin = portKey === '5037' ? this.adb5037Path : this.adbPath;
+    const p = (async () => {
+      try {
+        // Kiểm tra lại lần 2 tránh TOCTOU trước khi gọi start-server duy nhất
+        if (await this._isLocalPortOpen(portKey, 150)) return true;
+        await this.runCommand(['-P', portKey, 'start-server'], bin, 12000).catch(() => {});
+        await new Promise(r => setTimeout(r, 600));
+        return true;
+      } finally {
+        this._daemonStartInFlight.delete(portKey);
+      }
+    })();
+    this._daemonStartInFlight.set(portKey, p);
+    return p;
+  }
+
+  async runCommandWithServerPort(serverPort, args, timeoutMs = 15000) {
+    const firstArg = Array.isArray(args) ? String(args[0] || '') : '';
+    if (serverPort && firstArg !== 'start-server' && firstArg !== 'kill-server') {
+      await this._ensureAdbDaemonStarted(serverPort);
+    }
     const fullArgs = serverPort ? ['-P', String(serverPort), ...args] : args;
     const bin = String(serverPort) === '5037' ? this.adb5037Path : this.adbPath;
     return this.runCommand(fullArgs, bin, timeoutMs);
@@ -538,14 +567,15 @@ class AdbService {
     return forwards;
   }
 
-  async forwardPort(serial, localPort = 8080, remotePort = 8080) {
+  async forwardPort(serial, localPort = 8080, remotePort = 8080, opts = {}) {
     if (!serial) {
       throw new Error('Cần chỉ định Serial của thiết bị');
     }
+    const skipLaunch = !!(opts && opts.skipLaunch);
     const ownerSrvPort = await this._getServerPortForSerial(serial);
     const currentForwards = await this.getForwardList();
 
-    // Chỉ coi là đã forward nếu đúng cổng ADB đang giữ thiết bị (5038 hoặc 5037)
+    // Chỉ coi là đã forward nếu đúng cổng ADB đang giữ thiết bị (5048)
     const alreadyForwarded = currentForwards.some(
       f =>
         f.serial === serial &&
@@ -555,11 +585,11 @@ class AdbService {
     );
 
     if (!alreadyForwarded) {
-      // Gỡ bỏ các forward tcp:<localPort> cũ (kèm -s <serial> để không bị lỗi khi cắm nhiều máy) và các cổng 808x dư của chính thiết bị này
+      // Gỡ bỏ các forward tcp:<localPort> cũ (kèm -s <serial> để không bị lỗi khi cắm nhiều máy) và các cổng 808x/809x dư của chính thiết bị này
       for (const f of currentForwards) {
         if (
           f.local === `tcp:${localPort}` ||
-          (f.serial === serial && f.local !== `tcp:${localPort}` && /^tcp:808\d$/.test(f.local))
+          (f.serial === serial && f.local !== `tcp:${localPort}` && /^tcp:80[89]\d$/.test(f.local))
         ) {
           await this.runCommandWithServerPort(f.adbServerPort || ownerSrvPort, ['-s', f.serial, 'forward', '--remove', f.local]).catch(() => {});
         }
@@ -574,6 +604,9 @@ class AdbService {
     }
 
     this._devicePortMap.set(serial, localPort);
+    if (skipLaunch) {
+      return 'OK';
+    }
 
     // Kiểm tra nhanh nếu thiết bị vừa được chọn đã mở sẵn App Shopee
     const localUrl = `http://127.0.0.1:${localPort}`;
@@ -685,14 +718,14 @@ class AdbService {
 
     // Gỡ forward của các thiết bị không nằm trong danh sách tích chọn
     for (const f of forwards) {
-      if (/^tcp:808\d$/.test(f.local) && !activeSerials.includes(f.serial)) {
+      if (/^tcp:80[89]\d$/.test(f.local) && !activeSerials.includes(f.serial)) {
         const srvPort = f.adbServerPort || (await this._getServerPortForSerial(f.serial));
         await this.runCommandWithServerPort(srvPort, ['-s', f.serial, 'forward', '--remove', f.local]).catch(() => {});
         this._devicePortMap.delete(f.serial);
       }
     }
 
-    // Gỡ toàn bộ tcp:8080..8089 trước khi gán lại theo đúng thứ tự máy được tích chọn
+    // Gỡ toàn bộ tcp:8080..8099 trước khi gán lại theo đúng thứ tự máy được tích chọn
     const desiredPortBySerial = new Map();
     activeSerials.forEach((s, idx) => {
       desiredPortBySerial.set(s, 8080 + idx);
@@ -710,7 +743,7 @@ class AdbService {
 
     if (needsRebind) {
       for (const f of forwards) {
-        if (/^tcp:808\d$/.test(f.local)) {
+        if (/^tcp:80[89]\d$/.test(f.local)) {
           await this.runCommandWithServerPort(f.adbServerPort || this.primaryAdbPort, ['-s', f.serial, 'forward', '--remove', f.local]).catch(() => {});
         }
       }
@@ -723,23 +756,35 @@ class AdbService {
     }
 
     this._devicePortMap.clear();
-    for (let i = 0; i < activeSerials.length; i++) {
-      const s = activeSerials[i];
-      const port = 8080 + i;
-      try {
-        await this.forwardPort(s, port, 8080);
-      } catch (e) {
-        console.warn(`[ADB] Lỗi gán cổng ${port} cho ${s}:`, e.message);
-      }
-    }
+    await Promise.all(
+      activeSerials.map(async (s, i) => {
+        const port = 8080 + i;
+        try {
+          await this.forwardPort(s, port, 8080, { skipLaunch: true });
+        } catch (e) {
+          console.warn(`[ADB] Lỗi gán cổng ${port} cho ${s}:`, e.message);
+        }
+      })
+    );
 
     return this.getDevicesWithStatus();
   }
 
   /**
    * Trả về danh sách chi tiết toàn bộ điện thoại đang kết nối kèm trạng thái tích chọn & trạng thái SDK
+   * (Dùng single-flight lock chống chạy đè giữa keepPhoneSignAlive 8s, widget và tab Cài đặt)
    */
   async getDevicesWithStatus() {
+    if (this._devicesStatusInFlight) {
+      return this._devicesStatusInFlight;
+    }
+    this._devicesStatusInFlight = this._doGetDevicesWithStatus().finally(() => {
+      this._devicesStatusInFlight = null;
+    });
+    return this._devicesStatusInFlight;
+  }
+
+  async _doGetDevicesWithStatus() {
     const [devices, forwards] = await Promise.all([
       this.getDevices(),
       this.getForwardList()
@@ -752,7 +797,7 @@ class AdbService {
     const nextPortMap = new Map();
     for (const f of forwards) {
       if (
-        /^tcp:808\d$/.test(f.local) &&
+        /^tcp:80[89]\d$/.test(f.local) &&
         onlineSerialSet.has(f.serial) &&
         (!f.adbServerPort || f.adbServerPort === onlineServerBySerial.get(f.serial))
       ) {
@@ -776,16 +821,17 @@ class AdbService {
 
     const selectedSet = new Set(this.selectedSerials || []);
 
-    // Tự động khôi phục ADB Forward (tcp:8080, 8081, 8082...) cố định theo vị trí máy trong danh sách tích chọn
+    // Tự động khôi phục ADB Forward (tcp:8080..8099) song song không để 1 máy lag chặn các máy sau
     if (!this._lastSeenOnlineAt) this._lastSeenOnlineAt = new Map();
     const nowSeen = Date.now();
     const selectedList = this.selectedSerials || [];
+    const missingForwards = [];
     for (let i = 0; i < selectedList.length; i++) {
       const s = selectedList[i];
       const desiredPort = 8080 + i;
       if (!onlineSerialSet.has(s)) {
         // Giữ lại mapping trong 90s nếu máy vừa nháy rớt USB hub tạm thời,
-        // tránh xóa trắng _devicePortMap khiến 3 máy TIGER ngồi rảnh 20s–3 phút sau mỗi nhịp nháy.
+        // tránh xóa trắng _devicePortMap khiến các máy khác ngồi rảnh 20s–3 phút sau mỗi nhịp nháy.
         const lastSeen = this._lastSeenOnlineAt.get(s) || 0;
         if (lastSeen > 0 && (nowSeen - lastSeen) < 90000 && this._devicePortMap.has(s)) {
           nextPortMap.set(s, this._devicePortMap.get(s));
@@ -795,20 +841,27 @@ class AdbService {
       this._lastSeenOnlineAt.set(s, nowSeen);
       nextPortMap.set(s, desiredPort);
       if (forwardBySerial.get(s) !== `tcp:${desiredPort}`) {
-        try {
-          await this.forwardPort(s, desiredPort, 8080);
-          forwardBySerial.set(s, `tcp:${desiredPort}`);
-          nextPortMap.set(s, desiredPort);
-          forwards.push({
-            serial: s,
-            local: `tcp:${desiredPort}`,
-            remote: 'tcp:8080',
-            adbServerPort: await this._getServerPortForSerial(s)
-          });
-        } catch (e) {
-          console.warn(`[ADB] Không thể tự động khôi phục cổng ${desiredPort} cho ${s}:`, e.message);
-        }
+        missingForwards.push({ serial: s, desiredPort });
       }
+    }
+    if (missingForwards.length > 0) {
+      await Promise.all(
+        missingForwards.map(async ({ serial: s, desiredPort }) => {
+          try {
+            await this.forwardPort(s, desiredPort, 8080, { skipLaunch: true });
+            forwardBySerial.set(s, `tcp:${desiredPort}`);
+            nextPortMap.set(s, desiredPort);
+            forwards.push({
+              serial: s,
+              local: `tcp:${desiredPort}`,
+              remote: 'tcp:8080',
+              adbServerPort: await this._getServerPortForSerial(s)
+            });
+          } catch (e) {
+            console.warn(`[ADB] Không thể tự động khôi phục cổng ${desiredPort} cho ${s}:`, e.message);
+          }
+        })
+      );
     }
     this._devicePortMap = nextPortMap;
 
@@ -835,6 +888,9 @@ class AdbService {
               await this._ensureDevicePkgVersion(srvPort, dev.serial, packageName).catch(() => {});
               const prof = this._buildProfileFromDebugInfo(dbg, dev.serial);
               this._profileByUrl.set(localUrl, prof);
+              try {
+                require('./phone-gateway.service').markPhoneHealthy(localUrl);
+              } catch (_) {}
             }
           } catch (_) {}
 
@@ -1223,6 +1279,11 @@ class AdbService {
       s.startsWith('988A9B')
     ) {
       return 'NOTE8';
+    }
+    const modelNorm = m.replace(/[\s_]+/g, '-');
+    const smMatch = modelNorm.match(/SM-[A-Z0-9]+/);
+    if (smMatch) {
+      return `SAMSUNG_${smMatch[0].replace(/-/g, '_')}`;
     }
     if (s) {
       return `SAMSUNG_${s}`;

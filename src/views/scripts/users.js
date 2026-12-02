@@ -275,6 +275,147 @@ function downloadExportedUsernames() {
   showToast(`Đã xuất ${list.length} username ra file .txt`, 'success');
 }
 
+function getExportNameCookieList(countryFilter = 'all', activeFilter = 'all') {
+  const rows = document.querySelectorAll('#userTableBody tr.user-row');
+  const lines = [];
+  rows.forEach((row) => {
+    const country = (row.dataset.country || 'vn').toLowerCase();
+    const activeSwitch = row.querySelector('.user-active-switch');
+    const isActive = activeSwitch ? activeSwitch.checked : true;
+    if (countryFilter !== 'all' && country !== countryFilter) return;
+    if (activeFilter === 'active' && !isActive) return;
+
+    const rawName = (
+      row.dataset.usernameRaw ||
+      row.querySelector('td:nth-child(3) strong')?.textContent ||
+      ''
+    ).trim();
+    const cookieInput = row.querySelector('input[id^="userCookieInput_"]');
+    const rawCookie = (
+      cookieInput?.value ||
+      row.querySelector('button[data-cookie]')?.getAttribute('data-cookie') ||
+      ''
+    )
+      .replace(/[\r\n]+/g, ' ')
+      .trim();
+
+    if (rawName) {
+      lines.push(`${rawName}|${rawCookie}`);
+    }
+  });
+  return lines;
+}
+
+function showExportNameCookieModal() {
+  const countrySelect = document.getElementById('exportNameCookieCountry');
+  if (countrySelect) {
+    const counts = { all: 0 };
+    document.querySelectorAll('#userTableBody tr.user-row').forEach((row) => {
+      const c = (row.dataset.country || 'vn').toLowerCase();
+      counts.all++;
+      counts[c] = (counts[c] || 0) + 1;
+    });
+
+    const pageCountryFilter = document.getElementById('userCountryFilter');
+    const prevValue = pageCountryFilter ? pageCountryFilter.value : 'all';
+
+    const knownCodes = Object.keys(EXPORT_USERNAME_COUNTRY_LABELS);
+    const extraCodes = Object.keys(counts).filter((c) => !knownCodes.includes(c));
+    const orderedCodes = [...knownCodes, ...extraCodes];
+
+    countrySelect.innerHTML = '';
+    orderedCodes.forEach((code) => {
+      const cnt = counts[code] || 0;
+      if (code !== 'all' && cnt === 0 && !knownCodes.includes(code)) return;
+      const opt = document.createElement('option');
+      opt.value = code;
+      const baseLabel = EXPORT_USERNAME_COUNTRY_LABELS[code] || code.toUpperCase();
+      opt.textContent = `${baseLabel} (${cnt})`;
+      countrySelect.appendChild(opt);
+    });
+
+    countrySelect.value = orderedCodes.includes(prevValue) ? prevValue : 'all';
+  }
+
+  updateExportNameCookiePreview();
+  const modalEl = document.getElementById('exportNameCookieModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+}
+
+function updateExportNameCookiePreview() {
+  const countryEl = document.getElementById('exportNameCookieCountry');
+  const activeRadio = document.querySelector('input[name="exportNameCookieActive"]:checked');
+  const previewEl = document.getElementById('exportNameCookiePreview');
+  const badgeEl = document.getElementById('exportNameCookieCountBadge');
+  const copyBtn = document.getElementById('btnCopyExportNameCookie');
+  const dlBtn = document.getElementById('btnDownloadExportNameCookie');
+
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'active';
+  const list = getExportNameCookieList(country, activeScope);
+
+  if (badgeEl) {
+    badgeEl.textContent = `${list.length} tài khoản`;
+    badgeEl.className = list.length > 0 ? 'badge bg-primary' : 'badge bg-secondary';
+  }
+  if (previewEl) {
+    previewEl.value = list.join('\n');
+  }
+  if (copyBtn) copyBtn.disabled = list.length === 0;
+  if (dlBtn) dlBtn.disabled = list.length === 0;
+}
+
+function copyExportedNameCookies() {
+  const previewEl = document.getElementById('exportNameCookiePreview');
+  const text = previewEl ? previewEl.value : '';
+  if (!text) {
+    showToast('Không có dữ liệu tên|cookie nào để copy', 'warning');
+    return;
+  }
+  const count = text.split('\n').length;
+  const fallbackCopy = () => {
+    previewEl.focus();
+    previewEl.select();
+    document.execCommand('copy');
+    showToast(`Đã copy ${count} tài khoản (tên|cookie) vào clipboard`, 'success');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => showToast(`Đã copy ${count} tài khoản (tên|cookie) vào clipboard`, 'success'))
+      .catch(fallbackCopy);
+  } else {
+    fallbackCopy();
+  }
+}
+
+function downloadExportedNameCookies() {
+  const countryEl = document.getElementById('exportNameCookieCountry');
+  const activeRadio = document.querySelector('input[name="exportNameCookieActive"]:checked');
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'active';
+  const list = getExportNameCookieList(country, activeScope);
+
+  if (list.length === 0) {
+    showToast('Không có dữ liệu tên|cookie nào để xuất', 'warning');
+    return;
+  }
+
+  const content = list.join('\r\n') + '\r\n';
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const suffixActive = activeScope === 'active' ? 'kich_hoat' : 'tat_ca';
+  a.href = url;
+  a.download = `name_cookie_${country}_${suffixActive}_${list.length}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã xuất ${list.length} tài khoản (tên|cookie) ra file .txt`, 'success');
+}
+
 function showImportJsonModal() {
   const modal = new bootstrap.Modal(document.getElementById('importJsonModal'));
   modal.show();

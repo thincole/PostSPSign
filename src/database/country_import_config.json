@@ -9,7 +9,7 @@
       "isAigc": true
     },
     "ph": {
-      "videoFolder": "F:/Video AI/PH/MuseAI/1411",
+      "videoFolder": "F:/Video AI/PH/MuseAI",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "PH",
       "maxVideosPerAccount": "58",
@@ -31,8 +31,8 @@
     }
   },
   "general": {
-    "delayMin": "156",
-    "delayMax": "196",
+    "delayMin": "140",
+    "delayMax": "195",
     "autoStart": true,
     "deleteOnSuccess": true
   }

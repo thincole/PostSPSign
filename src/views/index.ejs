@@ -13,7 +13,7 @@
                         <div class="text-center">
                             <h2 class="mb-0" style="font-size:1.25rem; font-weight:700; letter-spacing:1px;">
                                 SHOPEE VIDEO UPLOAD MANAGER
-                                <span class="badge bg-white text-danger ms-2" style="font-size:0.65rem; vertical-align:middle; padding:3px 8px; border-radius:20px;">V26.0.21</span>
+                                <span class="badge bg-white text-danger ms-2" style="font-size:0.65rem; vertical-align:middle; padding:3px 8px; border-radius:20px;">V26.0.22</span>
                             </h2>
                             <div class="d-flex align-items-center justify-content-center gap-2 mt-1" style="font-size:0.72rem; opacity:0.85; font-weight:400;">
                                 <span><i class="bi bi-geo-alt-fill me-1"></i>All Country</span>
@@ -59,6 +59,13 @@
                                 </li>
                                 <li class="nav-item" role="presentation">
                                     <button class="nav-link d-flex align-items-center justify-content-center"
+                                        id="mcn-join-tab" data-bs-toggle="tab" data-bs-target="#mcn-join-content" type="button"
+                                        role="tab">
+                                        <i class="bi bi-person-plus-fill me-2"></i>Tham gia MCN
+                                    </button>
+                                </li>
+                                <li class="nav-item" role="presentation">
+                                    <button class="nav-link d-flex align-items-center justify-content-center"
                                         id="settings-tab" data-bs-toggle="tab" data-bs-target="#settings-content" type="button"
                                         role="tab">
                                         <i class="bi bi-gear-fill me-2"></i>Cài Đặt
@@ -79,6 +86,10 @@
                                     <%- include('partials/logs-section') %>
                                 </div>
 
+                                <div class="tab-pane fade" id="mcn-join-content" role="tabpanel">
+                                    <%- include('partials/mcn-join-section') %>
+                                </div>
+
                                 <div class="tab-pane fade" id="settings-content" role="tabpanel">
                                     <%- include('partials/settings-section') %>
                                 </div>
@@ -94,6 +105,7 @@
         <%- include('partials/modals/add-user-modal') %>
         <%- include('partials/modals/import-users-json-modal') %>
         <%- include('partials/modals/export-usernames-modal') %>
+        <%- include('partials/modals/export-name-cookie-modal') %>
         <%- include('partials/modals/check-inactive-cart-modal') %>
             <%- include('partials/modals/edit-user-modal') %>
                 <%- include('partials/modals/import-users-modal') %>
@@ -112,6 +124,7 @@
                                             <script src="/scripts/users.js"></script>
                                             <script src="/scripts/threads.js"></script>
                                             <script src="/scripts/logs.js"></script>
+                                            <script src="/scripts/mcn-join.js"></script>
                                             <script src="/scripts/update.js"></script>
     </body>
 </html>

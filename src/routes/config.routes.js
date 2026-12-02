@@ -238,11 +238,20 @@ router.post('/adb/select-devices', async (req, res) => {
     const serials = Array.isArray(req.body?.serials) ? req.body.serials : [];
     const statusData = await adbService.setSelectedDevices(serials);
     const activeCount = (statusData.devices || []).filter(d => d.selected).length;
+    let rebalanceResult = null;
+    try {
+      const { rebalanceStickyRouting, flushStickyRoutingSync } = require('../services/phone-gateway.service');
+      rebalanceResult = rebalanceStickyRouting(adbService.getActiveLocalSignUrls(), { force: false });
+      if (rebalanceResult && (rebalanceResult.moved > 0 || rebalanceResult.metadataUpdated)) {
+        flushStickyRoutingSync();
+      }
+    } catch (_) {}
     res.json({
       success: true,
       message: activeCount > 0
         ? `Đã kích hoạt ${activeCount} điện thoại ký số (${serials.join(', ')})!`
         : 'Đã bỏ chọn toàn bộ điện thoại ký số.',
+      rebalance: rebalanceResult,
       ...statusData
     });
   } catch (err) {
