@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
+const db = require('../database/connection').getConnection();
 const User = require('../models/user.model');
 
 const COUNTRY_MCN_MAP = {
@@ -374,8 +375,174 @@ async function startBatchMcnCheck(userIds = []) {
   return { alreadyRunning: false, ...getBatchStatus(0) };
 }
 
+function getRandomFallbackProxies(limit = 3) {
+  return new Promise((resolve) => {
+    db.all(
+      'SELECT proxy FROM proxies WHERE proxy IS NOT NULL AND TRIM(proxy) != "" ORDER BY RANDOM() LIMIT ?',
+      [limit],
+      (err, rows) => {
+        if (err || !Array.isArray(rows)) return resolve([]);
+        resolve(rows.map((r) => String(r.proxy || '').trim()).filter(Boolean));
+      }
+    );
+  });
+}
+
+async function fetchShopeeUsernameById(userId) {
+  await User.ensureMcnColumns();
+  const rows = await User.getForMcnCheck([Number(userId)]);
+  if (!rows || rows.length === 0) {
+    const err = new Error('Không tìm thấy tài khoản');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const userRow = rows[0];
+  const cookie = String(userRow.cookie || '').trim();
+  if (!cookie) {
+    const err = new Error('Tài khoản chưa có cookie');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { tld, appId } = getCountryMeta(userRow.country);
+  const referer = `https://shopee.${tld}/`;
+  const accInfoUrl = `https://shopee.${tld}/api/v4/account/basic/get_account_info`;
+  const profileV2Url = `https://shopee.${tld}/api/v2/user/profile/get`;
+  const affProfileUrl = `https://affiliate.shopee.${tld}/api/v3/user/profile`;
+
+  const rawList = [];
+  if (userRow.thread_proxy_host && userRow.thread_proxy_port) {
+    const tRaw = userRow.thread_proxy_username
+      ? `${userRow.thread_proxy_host}:${userRow.thread_proxy_port}:${userRow.thread_proxy_username}:${userRow.thread_proxy_password || ''}`
+      : `${userRow.thread_proxy_host}:${userRow.thread_proxy_port}`;
+    rawList.push(tRaw);
+  }
+  const uRaw = String(userRow.proxy || '').trim();
+  if (uRaw && !rawList.includes(uRaw)) {
+    rawList.push(uRaw);
+  }
+  const ownProxyCount = rawList.length;
+
+  const fallbackPool = await getRandomFallbackProxies(3);
+  for (const fp of fallbackPool) {
+    if (fp && !rawList.includes(fp)) rawList.push(fp);
+  }
+
+  const candidates = rawList
+    .map((raw) => ({ raw, agent: parseRawProxyToAgent(raw) }))
+    .filter((x) => x.agent);
+  candidates.push({ raw: 'direct', agent: null });
+
+  const retryHttpStatuses = new Set([403, 407, 429, 500, 502, 503, 504]);
+  let lastErrMsg = 'Không lấy được username Shopee';
+
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const { agent } = candidates[idx];
+    const netCfg = {
+      timeout: REQUEST_TIMEOUT_MS,
+      proxy: false,
+      validateStatus: () => true,
+      ...(agent ? { httpAgent: agent, httpsAgent: agent } : {})
+    };
+
+    try {
+      // 1. Chính: /api/v4/account/basic/get_account_info (hoạt động cho mọi TK Shopee)
+      const accRes = await axios.get(accInfoUrl, {
+        ...netCfg,
+        headers: {
+          Cookie: cookie,
+          'User-Agent': MOBILE_WEBVIEW_UA,
+          Referer: referer,
+          'x-api-source': 'pc',
+          'x-requested-with': 'XMLHttpRequest'
+        }
+      });
+
+      if (retryHttpStatuses.has(accRes.status) || !accRes.data || typeof accRes.data !== 'object') {
+        lastErrMsg = `HTTP ${accRes.status}`;
+        continue;
+      }
+
+      const accData = accRes.data;
+      if (accData.error === 0 && accData.data && accData.data.username) {
+        const shopeeUsername = String(accData.data.username).trim();
+        await User.updateShopeeUsername(userRow.id, shopeeUsername);
+        return {
+          id: userRow.id,
+          username: userRow.username,
+          shopee_username: shopeeUsername,
+          shopee_userid: accData.data.userid || null,
+          usedFallbackProxy: ownProxyCount > 0 && idx >= ownProxyCount
+        };
+      }
+
+      if (accData.error === 19 || accData.error === 2) {
+        const err = new Error('Cookie hết hạn hoặc chưa đăng nhập Shopee');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      // 2. Dự phòng: /api/v2/user/profile/get & /api/v3/user/profile (affiliate)
+      const [v2Res, affRes] = await Promise.all([
+        axios
+          .get(profileV2Url, {
+            ...netCfg,
+            headers: { Cookie: cookie, 'User-Agent': MOBILE_WEBVIEW_UA, Referer: referer }
+          })
+          .catch(() => null),
+        axios
+          .get(affProfileUrl, {
+            ...netCfg,
+            headers: {
+              Cookie: cookie,
+              'Affiliate-Program-Type': '1',
+              'User-Agent': MOBILE_WEBVIEW_UA,
+              'x-api-source': 'rn',
+              'x-requested-with': appId
+            }
+          })
+          .catch(() => null)
+      ]);
+
+      const fallbackName =
+        (v2Res?.data?.error === 0 && v2Res?.data?.data?.username) ||
+        (affRes?.data?.code === 0 && (affRes?.data?.data?.shopee_user_name || affRes?.data?.data?.name)) ||
+        '';
+
+      if (fallbackName) {
+        const shopeeUsername = String(fallbackName).trim();
+        await User.updateShopeeUsername(userRow.id, shopeeUsername);
+        return {
+          id: userRow.id,
+          username: userRow.username,
+          shopee_username: shopeeUsername,
+          shopee_userid: v2Res?.data?.data?.userid || affRes?.data?.data?.userid || null,
+          usedFallbackProxy: ownProxyCount > 0 && idx >= ownProxyCount
+        };
+      }
+
+      if (affRes?.data?.code === 30002 || v2Res?.data?.error === 19) {
+        const err = new Error('Cookie hết hạn hoặc chưa đăng nhập Shopee');
+        err.statusCode = 400;
+        throw err;
+      }
+
+      lastErrMsg = accData.error_msg || (accData.error ? `Shopee error ${accData.error}` : 'Không có dữ liệu username');
+    } catch (err) {
+      if (err.statusCode === 400 || err.statusCode === 404) throw err;
+      lastErrMsg = err.code || err.message || 'Lỗi kết nối';
+    }
+  }
+
+  const err = new Error(lastErrMsg);
+  err.statusCode = 502;
+  throw err;
+}
+
 module.exports = {
   checkUserMcnById,
+  fetchShopeeUsernameById,
   startBatchMcnCheck,
   getBatchStatus,
   computeDaysLeft

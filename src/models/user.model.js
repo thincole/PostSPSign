@@ -14,7 +14,8 @@ const MCN_COLUMNS = [
     { name: 'mcn_days_left', def: 'INTEGER DEFAULT NULL' },
     { name: 'mcn_name', def: "TEXT DEFAULT ''" },
     { name: 'mcn_status', def: "TEXT DEFAULT ''" },
-    { name: 'mcn_checked_at', def: 'INTEGER DEFAULT NULL' }
+    { name: 'mcn_checked_at', def: 'INTEGER DEFAULT NULL' },
+    { name: 'shopee_username', def: "TEXT DEFAULT ''" }
 ];
 
 let mcnColumnsReadyPromise = null;
@@ -247,12 +248,26 @@ class User {
         });
     }
 
+    static updateShopeeUsername(id, shopeeUsername) {
+        return new Promise((resolve, reject) => {
+            db.run(
+                'UPDATE users SET shopee_username = ? WHERE id = ?',
+                [shopeeUsername || '', id],
+                (err) => {
+                    if (err) return reject(err);
+                    resolve();
+                }
+            );
+        });
+    }
+
     static getForMcnCheck(userIds = []) {
         return new Promise((resolve, reject) => {
             const hasIds = Array.isArray(userIds) && userIds.length > 0;
             const placeholders = hasIds ? userIds.map(() => '?').join(',') : '';
             const sql = `
                 SELECT u.id, u.username, u.cookie, u.proxy, u.country, u.is_active,
+                       u.shopee_username,
                        u.mcn_end_at, u.mcn_days_left, u.mcn_name, u.mcn_status, u.mcn_checked_at,
                        MAX(t.proxy_host) AS thread_proxy_host,
                        MAX(t.proxy_port) AS thread_proxy_port,

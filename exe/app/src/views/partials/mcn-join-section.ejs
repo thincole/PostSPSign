@@ -1,0 +1,217 @@
+<style>
+  .mcn-country-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: 8px;
+  }
+  .mcn-country-btn {
+    padding: 9px 12px;
+    border: 1.5px solid #dee2e6;
+    background: #fff;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #343a40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .mcn-country-btn:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+    background: var(--primary-light);
+    transform: translateY(-1px);
+  }
+  .mcn-country-btn.active {
+    background: linear-gradient(135deg, #ee4d2d 0%, #c0392b 100%);
+    color: #fff;
+    border-color: #ee4d2d;
+    box-shadow: 0 3px 10px rgba(238, 77, 45, 0.28);
+  }
+  .mcn-country-code {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.08);
+    letter-spacing: 0.4px;
+  }
+  .mcn-country-btn.active .mcn-country-code {
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+  }
+  .mcn-cookie-textarea {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.8rem;
+    min-height: 170px;
+    line-height: 1.45;
+  }
+  .mcn-stat-pill {
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+    border: 1.5px solid transparent;
+  }
+  .mcn-stat-pill.active-filter {
+    border-color: #212529;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+  }
+  .mcn-invite-chip {
+    background: #f8f9fa;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #ee4d2d;
+    border-radius: 6px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+  }
+  .mcn-invite-chip:last-child {
+    margin-bottom: 0;
+  }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0" style="font-size: 1.15rem; font-weight: 700; color: #2d3748; padding-bottom: 8px; border-bottom: 2px solid var(--primary); display: inline-block;">
+    <i class="bi bi-person-plus-fill me-2"></i>Tham Gia MCN
+  </h2>
+  <span class="text-muted small">Kiểm tra lời mời &amp; chấp nhận tham gia MCN đa thị trường Shopee</span>
+</div>
+
+<div class="card border mb-3">
+  <div class="card-body">
+    <div class="mb-3">
+      <label class="form-label fw-semibold mb-2">
+        <i class="bi bi-globe-asia-australia me-1 text-danger"></i>Chọn thị trường Shopee:
+      </label>
+      <div class="mcn-country-grid" id="mcnJoinCountryGrid">
+        <button type="button" class="mcn-country-btn active" data-country="vn" onclick="selectMcnJoinCountry('vn')">
+          <span class="mcn-country-code">VN</span><span>Vietnam</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="ph" onclick="selectMcnJoinCountry('ph')">
+          <span class="mcn-country-code">PH</span><span>Philippines</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="my" onclick="selectMcnJoinCountry('my')">
+          <span class="mcn-country-code">MY</span><span>Malaysia</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="th" onclick="selectMcnJoinCountry('th')">
+          <span class="mcn-country-code">TH</span><span>Thailand</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="id" onclick="selectMcnJoinCountry('id')">
+          <span class="mcn-country-code">ID</span><span>Indonesia</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="sg" onclick="selectMcnJoinCountry('sg')">
+          <span class="mcn-country-code">SG</span><span>Singapore</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="br" onclick="selectMcnJoinCountry('br')">
+          <span class="mcn-country-code">BR</span><span>Brazil</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="tw" onclick="selectMcnJoinCountry('tw')">
+          <span class="mcn-country-code">TW</span><span>Taiwan</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="mx" onclick="selectMcnJoinCountry('mx')">
+          <span class="mcn-country-code">MX</span><span>Mexico</span>
+        </button>
+        <button type="button" class="mcn-country-btn" data-country="ar" onclick="selectMcnJoinCountry('ar')">
+          <span class="mcn-country-code">AR</span><span>Argentina</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="mb-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+        <label for="mcnJoinCookiesInput" class="form-label fw-semibold mb-0">
+          <i class="bi bi-cookie me-1 text-warning"></i>Nhập cookie các tài khoản (mỗi dòng 1 cookie):
+        </label>
+        <div class="d-flex align-items-center gap-2">
+          <span class="badge bg-light text-dark border" id="mcnJoinLineCount">0 dòng cookie</span>
+          <label class="btn btn-outline-secondary btn-sm mb-0" style="cursor:pointer;" title="Nạp danh sách cookie từ file .txt">
+            <i class="bi bi-upload me-1"></i>Nạp file .TXT
+            <input type="file" id="mcnJoinTxtFileInput" accept=".txt,text/plain" class="d-none" onchange="loadMcnCookiesFromFile(this)">
+          </label>
+          <button type="button" class="btn btn-outline-danger btn-sm" onclick="clearMcnJoinCookies()">
+            <i class="bi bi-eraser me-1"></i>Xóa
+          </button>
+        </div>
+      </div>
+      <textarea class="form-control mcn-cookie-textarea" id="mcnJoinCookiesInput"
+        placeholder="Cookie 1&#10;Cookie 2&#10;Cookie 3&#10;..."
+        oninput="updateMcnJoinLineCount()"></textarea>
+      <div class="form-text text-muted mt-1">
+        <i class="bi bi-lightbulb me-1"></i>Mỗi dòng 1 cookie (hỗ trợ cả định dạng <code>username|cookie</code>). Hệ thống tự xoay proxy trong kho proxy để tránh bị Shopee giới hạn IP.
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center flex-wrap gap-2">
+      <button type="button" class="btn btn-primary fw-semibold px-4 py-2" id="btnMcnCheckInvites" onclick="startMcnCheckInvitations()">
+        <i class="bi bi-search me-1"></i>Check lời mời
+      </button>
+      <button type="button" class="btn btn-success fw-semibold px-4 py-2" id="btnMcnJoinNow" onclick="startMcnJoinAll()">
+        <i class="bi bi-check2-square me-1"></i>Tham gia MCN
+        <span class="badge bg-white text-success ms-1 d-none" id="mcnJoinReadyCountBadge">0</span>
+      </button>
+      <button type="button" class="btn btn-outline-danger fw-semibold px-3 py-2 d-none" id="btnMcnJoinStop" onclick="stopMcnJoinBatch()">
+        <i class="bi bi-stop-circle me-1"></i>Dừng
+      </button>
+      <div class="ms-auto d-flex gap-2 flex-wrap">
+        <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnMcnCopySummary" onclick="copyMcnJoinReport()">
+          <i class="bi bi-clipboard me-1"></i>Copy báo cáo
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Tiến độ & thống kê -->
+<div class="card border mb-3 d-none" id="mcnJoinProgressCard">
+  <div class="card-body py-3">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+      <div class="fw-semibold" id="mcnJoinStatusText">Đang chuẩn bị...</div>
+      <div class="text-muted small" id="mcnJoinCounterText">0 / 0</div>
+    </div>
+    <div class="progress mb-3" style="height: 10px;">
+      <div class="progress-bar progress-bar-striped progress-bar-animated bg-danger" id="mcnJoinProgressBar" role="progressbar" style="width: 0%"></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2" id="mcnJoinStatsBar">
+      <span class="badge bg-dark mcn-stat-pill active-filter" data-filter="all" onclick="setMcnJoinFilter('all')">
+        Tất cả: <span id="mcnStatTotal">0</span>
+      </span>
+      <span class="badge bg-primary mcn-stat-pill" data-filter="has_invitation" onclick="setMcnJoinFilter('has_invitation')">
+        Có lời mời: <span id="mcnStatHasInvite">0</span>
+      </span>
+      <span class="badge bg-success mcn-stat-pill" data-filter="joined" onclick="setMcnJoinFilter('joined')">
+        Đã tham gia: <span id="mcnStatJoined">0</span>
+      </span>
+      <span class="badge bg-info text-dark mcn-stat-pill" data-filter="in_mcn" onclick="setMcnJoinFilter('in_mcn')">
+        Đang trong MCN: <span id="mcnStatInMcn">0</span>
+      </span>
+      <span class="badge bg-secondary mcn-stat-pill" data-filter="no_invitation" onclick="setMcnJoinFilter('no_invitation')">
+        Không có lời mời: <span id="mcnStatNoInvite">0</span>
+      </span>
+      <span class="badge bg-danger mcn-stat-pill" data-filter="error" onclick="setMcnJoinFilter('error')">
+        Cookie lỗi / Lỗi: <span id="mcnStatError">0</span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Bảng kết quả -->
+<div class="card border d-none" id="mcnJoinResultsCard">
+  <div class="card-body p-0">
+    <div class="table-responsive" style="max-height: 620px; overflow-y: auto;">
+      <table class="table table-hover mb-0 align-middle">
+        <thead>
+          <tr>
+            <th style="width: 55px;">#</th>
+            <th style="width: 220px;">Tài khoản</th>
+            <th style="width: 150px;">Trạng thái</th>
+            <th>Lời mời / Thông tin MCN</th>
+            <th style="width: 170px;" class="text-center">Thao tác / Kết quả</th>
+          </tr>
+        </thead>
+        <tbody id="mcnJoinResultsBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>

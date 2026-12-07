@@ -1,14 +1,18 @@
 const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
-const sqlite3 = require('sqlite3').verbose();
-const { exec } = require('child_process');
+const { spawn } = require('child_process');
 const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const db = require('../database/connection').getConnection();
 const { getCountry, buildUrls } = require('../utils/country');
 
-const GEMLOGIN_API_BASE = process.env.GEMLOGIN_API_URL || 'http://127.0.0.1:1010';
+const APTM_BROWSER_DIR = process.env.APTM_BROWSER_DIR || 'E:\\1 - ShardBrowser';
+const APTM_BROWSER_API_ENV = (process.env.APTM_BROWSER_API_URL || '').trim().replace(/\/+$/, '');
+const APTM_PORT_CANDIDATES = [40325, 40335, 40336, 40337, 40338, 40339];
+
+let _cachedAptmApiBase = APTM_BROWSER_API_ENV || null;
+let _cachedAptmDataRoot = path.join(APTM_BROWSER_DIR, 'data');
 
 const TIGER10_SPECS = {
   appVersion: '36448',
@@ -28,6 +32,15 @@ const COUNTRY_DEFAULT_LANG = {
   br: 'pt-BR',
   tw: 'zh-Hant'
 };
+
+function getWebSocketConstructor() {
+  if (typeof WebSocket !== 'undefined') return WebSocket;
+  try {
+    return require('ws');
+  } catch (_) {
+    return null;
+  }
+}
 
 function getShopeeDomainByCountry(countryCode = 'vn') {
   const c = getCountry(countryCode);
@@ -253,69 +266,199 @@ async function silentRefreshCookie(cookieStr, countryCode = 'vn', proxyObj = nul
 }
 
 /**
- * Đọc danh sách tất cả Profiles từ GemLogin Local API (http://127.0.0.1:1010)
+ * Kiểm tra xem URL có phải server APTMBrowser (E:\1 - ShardBrowser) đang sống không
  */
-async function listGemLoginProfiles() {
+async function probeAptmHealth(baseUrl, timeoutMs = 800) {
   try {
-    const res = await axios.get(`${GEMLOGIN_API_BASE}/api/profiles?page=1&per_page=2000`, {
-      timeout: 5000
+    const res = await axios.get(`${baseUrl}/api/health`, { timeout: timeoutMs });
+    if (res.data && res.data.ok && res.data.app === 'APTMBrowser') {
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+/**
+ * Khởi động ngầm server APTMBrowser (không bật cửa sổ UI) nếu chưa chạy
+ */
+async function bootAptmServerIfNeeded() {
+  const entry = path.join(APTM_BROWSER_DIR, 'server', 'index.mjs');
+  if (!fs.existsSync(entry)) return null;
+
+  const sysNode = 'C:\\Program Files\\nodejs\\node.exe';
+  const nodeBin = fs.existsSync(sysNode) ? sysNode : process.execPath;
+
+  try {
+    console.log(`🚀 [APTMBrowser] Đang tự động khởi động server nền tại ${APTM_BROWSER_DIR}...`);
+    const child = spawn(nodeBin, ['--no-warnings', entry], {
+      cwd: APTM_BROWSER_DIR,
+      stdio: 'ignore',
+      detached: true,
+      windowsHide: true
     });
-    if (res.data && Array.isArray(res.data.data)) {
-      return res.data.data;
+    child.unref();
+  } catch (err) {
+    console.error('[APTMBrowser] Lỗi khởi động server nền:', err.message);
+    return null;
+  }
+
+  const deadline = Date.now() + 7000;
+  while (Date.now() < deadline) {
+    for (const port of APTM_PORT_CANDIDATES) {
+      const candidate = `http://127.0.0.1:${port}`;
+      if (await probeAptmHealth(candidate, 500)) {
+        _cachedAptmApiBase = candidate;
+        return candidate;
+      }
+    }
+    await new Promise(r => setTimeout(r, 350));
+  }
+  return null;
+}
+
+/**
+ * Tự động phát hiện địa chỉ Local API của APTMBrowser (mặc định http://127.0.0.1:40325)
+ */
+async function resolveAptmApiBase(options = {}) {
+  const { autoBoot = false } = options;
+
+  if (APTM_BROWSER_API_ENV) {
+    if (await probeAptmHealth(APTM_BROWSER_API_ENV, 1200)) {
+      _cachedAptmApiBase = APTM_BROWSER_API_ENV;
+      return APTM_BROWSER_API_ENV;
+    }
+  }
+
+  if (_cachedAptmApiBase && await probeAptmHealth(_cachedAptmApiBase, 600)) {
+    return _cachedAptmApiBase;
+  }
+
+  for (const port of APTM_PORT_CANDIDATES) {
+    const candidate = `http://127.0.0.1:${port}`;
+    if (await probeAptmHealth(candidate, 500)) {
+      _cachedAptmApiBase = candidate;
+      try {
+        const bootRes = await axios.get(`${candidate}/api/settings`, { timeout: 1500 });
+        if (bootRes.data?.settings?.dataRoot) {
+          _cachedAptmDataRoot = bootRes.data.settings.dataRoot;
+        }
+      } catch (_) {}
+      return candidate;
+    }
+  }
+
+  if (autoBoot) {
+    return bootAptmServerIfNeeded();
+  }
+  return null;
+}
+
+/**
+ * Đọc danh sách tất cả Profiles từ APTMBrowser Local API (http://127.0.0.1:40325/api/profiles)
+ */
+async function listAptmProfiles(options = {}) {
+  try {
+    const apiBase = await resolveAptmApiBase(options);
+    if (!apiBase) return [];
+    const res = await axios.get(`${apiBase}/api/profiles`, { timeout: 8000 });
+    if (res.data && Array.isArray(res.data.profiles)) {
+      return res.data.profiles;
     }
   } catch (_) {}
   return [];
 }
 
 /**
- * Đọc trực tiếp file SQLite Cookies của GemLogin Profile (<profile_path>/Cookies hoặc Default/Network/Cookies)
+ * Trích xuất địa chỉ debuggingAddress (127.0.0.1:<port>) từ cdpUrl / cdpPort / DevToolsActivePort
  */
-function readGemLoginProfileSqliteCookies(profilePath, targetDomain = '') {
-  return new Promise((resolve) => {
-    if (!profilePath) return resolve([]);
-    const normalizedPath = profilePath.replace(/\//g, path.sep);
-    const candidates = [
-      path.join(normalizedPath, 'Cookies'),
-      path.join(normalizedPath, 'Default', 'Network', 'Cookies')
-    ];
-    const existingDbPath = candidates.find(p => fs.existsSync(p));
-    if (!existingDbPath) return resolve([]);
-
-    const cookieDb = new sqlite3.Database(existingDbPath, (err) => {
-      if (err) return resolve([]);
-      cookieDb.all(
-        'SELECT host_key, name, value, encrypted_value, path, last_access_utc FROM cookies WHERE host_key LIKE "%shopee%" ORDER BY last_access_utc ASC',
-        [],
-        (qErr, rows) => {
-          cookieDb.close();
-          if (qErr || !rows) return resolve([]);
-          const parsed = rows.map(r => {
-            let val = r.value || '';
-            if (!val && r.encrypted_value && Buffer.isBuffer(r.encrypted_value)) {
-              const utf8 = r.encrypted_value.toString('utf8');
-              // GemLogin lưu plaintext UTF-8 trong cột encrypted_value (không có prefix v10/v11 DPAPI)
-              if (utf8 && !utf8.startsWith('v10') && !utf8.startsWith('v11') && !/[\x00-\x08\x0E-\x1F]/.test(utf8)) {
-                val = utf8;
-              }
-            }
-            return {
-              domain: r.host_key || '',
-              name: r.name || '',
-              value: val
-            };
-          }).filter(c => c.name && c.value);
-
-          if (!targetDomain) return resolve(parsed);
-          const cleanTarget = targetDomain.replace(/^\./, '').toLowerCase();
-          const filtered = parsed.filter(c => {
-            const d = c.domain.replace(/^\./, '').toLowerCase();
-            return d === cleanTarget || d.endsWith('.' + cleanTarget);
-          });
-          resolve(filtered);
+function parseDebuggingAddress(cdpUrl, cdpPort = null, profileId = null) {
+  if (cdpPort && Number.isFinite(Number(cdpPort)) && Number(cdpPort) > 0) {
+    return `127.0.0.1:${Number(cdpPort)}`;
+  }
+  if (cdpUrl && typeof cdpUrl === 'string') {
+    const m = cdpUrl.match(/127\.0\.0\.1:(\d+)|localhost:(\d+)/i);
+    if (m) {
+      const port = m[1] || m[2];
+      return `127.0.0.1:${port}`;
+    }
+  }
+  if (profileId) {
+    try {
+      const marker = path.join(_cachedAptmDataRoot, 'user-data', String(profileId), 'DevToolsActivePort');
+      if (fs.existsSync(marker)) {
+        const firstLine = fs.readFileSync(marker, 'utf8').split(/\r?\n/)[0].trim();
+        const port = parseInt(firstLine, 10);
+        if (!Number.isNaN(port) && port > 0) {
+          return `127.0.0.1:${port}`;
         }
-      );
+      }
+    } catch (_) {}
+  }
+  return null;
+}
+
+/**
+ * Lấy danh sách các Profile APTMBrowser đang mở (từ GET /api/running)
+ */
+async function getRunningAptmSessions(options = {}) {
+  try {
+    const apiBase = await resolveAptmApiBase(options);
+    if (!apiBase) return [];
+    const res = await axios.get(`${apiBase}/api/running`, { timeout: 4000 });
+    const list = Array.isArray(res.data?.running) ? res.data.running : [];
+    return list.map(s => {
+      const address = parseDebuggingAddress(s.cdpUrl, s.cdpPort, s.id);
+      return {
+        id: String(s.id),
+        profileId: String(s.id),
+        pid: s.pid || null,
+        startedAt: s.startedAt || null,
+        cdpUrl: s.cdpUrl || null,
+        address
+      };
     });
-  });
+  } catch (_) {
+    return [];
+  }
+}
+
+/**
+ * Gọi API khởi động 1 Profile trên APTMBrowser kèm CDP (tự động giải nén Zstd nếu profile đang nén)
+ */
+async function startAptmProfile(profileId, { cdp = true, headless = false, startUrl = '' } = {}) {
+  const apiBase = await resolveAptmApiBase({ autoBoot: true });
+  if (!apiBase) {
+    throw new Error(`Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`);
+  }
+  const res = await axios.post(
+    `${apiBase}/api/profiles/${encodeURIComponent(String(profileId))}/start`,
+    { cdp, headless, startUrl },
+    { timeout: 45000 }
+  );
+  const data = res.data || {};
+  const debuggingAddress = parseDebuggingAddress(data.cdpUrl, data.cdpPort, profileId);
+  return {
+    ...data,
+    debuggingAddress
+  };
+}
+
+/**
+ * Gọi API đóng 1 Profile trên APTMBrowser (tự động prune cache / cold-pack theo cấu hình APTMBrowser)
+ */
+async function stopAptmProfile(profileId) {
+  try {
+    const apiBase = await resolveAptmApiBase();
+    if (!apiBase) return false;
+    await axios.post(
+      `${apiBase}/api/profiles/${encodeURIComponent(String(profileId))}/stop`,
+      {},
+      { timeout: 10000 }
+    );
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 /**
@@ -354,52 +497,61 @@ function buildCookieMapFromCookieObjects(cookieObjs, targetDomain, baseCookieMap
 }
 
 /**
- * Tìm các tiến trình Chrome của GemLogin đang mở (lấy profileId và remoteDebuggingPort)
+ * Fallback đọc cookies qua page target (Network.getAllCookies) nếu browser-level Storage.getCookies trả về rỗng
  */
-function getRunningGemLoginBrowsers() {
-  return new Promise((resolve) => {
-    const cmd = `powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name = 'chrome.exe'\\" | Where-Object { $_.CommandLine -like '*--remote-debugging-port=*' -and $_.CommandLine -like '*profiles*' } | Select-Object ProcessId, CommandLine | ConvertTo-Json -Compress"`;
-    exec(cmd, { timeout: 5000 }, (err, stdout) => {
-      if (err || !stdout || !stdout.trim()) return resolve([]);
-      try {
-        const parsed = JSON.parse(stdout.trim());
-        const list = Array.isArray(parsed) ? parsed : [parsed];
-        const results = [];
-        const seenPorts = new Set();
-        for (const item of list) {
-          const line = item?.CommandLine || '';
-          const portMatch = line.match(/--remote-debugging-port=(\d+)/);
-          const profileMatch = line.match(/profiles[\\\/](\d+)/i);
-          if (portMatch) {
-            const port = parseInt(portMatch[1], 10);
-            const profileId = profileMatch ? parseInt(profileMatch[1], 10) : null;
-            if (!seenPorts.has(port)) {
-              seenPorts.add(port);
-              results.push({ port, profileId, address: `127.0.0.1:${port}` });
-            }
+async function getCookiesViaPageCDP(debuggingAddress) {
+  try {
+    const listRes = await axios.get(`http://${debuggingAddress}/json/list`, { timeout: 3500 });
+    const pages = (listRes.data || []).filter(t => t.type === 'page' && t.webSocketDebuggerUrl);
+    if (pages.length === 0) return [];
+
+    const WS = getWebSocketConstructor();
+    if (!WS) return [];
+
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        try { ws.close(); } catch (_) {}
+        resolve(val);
+      };
+      const timer = setTimeout(() => finish([]), 5000);
+      const ws = new WS(pages[0].webSocketDebuggerUrl);
+      ws.onerror = () => { clearTimeout(timer); finish([]); };
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ id: 1, method: 'Network.getAllCookies' }));
+      };
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(typeof event.data === 'string' ? event.data : event.data.toString());
+          if (msg.id === 1) {
+            clearTimeout(timer);
+            finish(Array.isArray(msg.result?.cookies) ? msg.result.cookies : []);
           }
-        }
-        resolve(results);
-      } catch (_) {
-        resolve([]);
-      }
+        } catch (_) {}
+      };
     });
-  });
+  } catch (_) {
+    return [];
+  }
 }
 
 /**
- * Lấy toàn bộ Cookies thông qua Chrome DevTools Protocol (Storage.getCookies) từ cổng remote_debugging_address
+ * Lấy toàn bộ Cookies thông qua Chrome DevTools Protocol (Storage.getCookies + fallback Network.getAllCookies)
  */
 async function getCookiesViaCDP(debuggingAddress, options = {}) {
   const { navigateDomain = null, waitMs = 4500 } = options;
+  if (!debuggingAddress) return [];
   try {
     const verRes = await axios.get(`http://${debuggingAddress}/json/version`, { timeout: 4000 });
     const wsUrl = verRes.data?.webSocketDebuggerUrl;
     if (!wsUrl) return [];
 
-    const WS = typeof WebSocket !== 'undefined' ? WebSocket : require('ws');
+    const WS = getWebSocketConstructor();
+    if (!WS) return [];
 
-    return await new Promise((resolve) => {
+    const cookies = await new Promise((resolve) => {
       let settled = false;
       const finish = (val) => {
         if (settled) return;
@@ -435,57 +587,74 @@ async function getCookiesViaCDP(debuggingAddress, options = {}) {
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(typeof event.data === 'string' ? event.data : event.data.toString());
-          if (msg.id === 1 && msg.result && Array.isArray(msg.result.cookies)) {
+          if (msg.id === 1) {
             clearTimeout(timer);
-            finish(msg.result.cookies);
+            finish(Array.isArray(msg.result?.cookies) ? msg.result.cookies : []);
           }
         } catch (_) {}
       };
     });
+
+    if (cookies.length > 0) return cookies;
+    return await getCookiesViaPageCDP(debuggingAddress);
   } catch (_) {
     return [];
   }
 }
 
+function normalizeProfileName(str = '') {
+  return String(str || '').trim().toLowerCase();
+}
+
+function compactProfileName(str = '') {
+  return normalizeProfileName(str).replace(/[_\-\s]+/g, '');
+}
+
 /**
- * Tự động làm giàu (enrich) cookie từ GemLogin (CDP hoặc SQLite) nếu extension gửi lên thiếu HttpOnly cookies (SPC_ST, SPC_F, SPC_U)
+ * Tự động làm giàu (enrich) cookie từ APTMBrowser (CDP của các profile đang mở) nếu extension gửi lên thiếu HttpOnly cookies (SPC_ST, SPC_F, SPC_U)
  */
-async function enrichCookieFromGemLogin(partialCookieStr, countryCode = 'vn', hintUsername = '') {
+async function enrichCookieFromAptmBrowser(partialCookieStr, countryCode = 'vn', hintUsername = '') {
   const baseMap = parseCookieToMap(partialCookieStr);
   const ids = extractCookieIdentifiers(baseMap);
   const targetDomain = getShopeeDomainByCountry(countryCode);
+  const hintNorm = normalizeProfileName(hintUsername);
+  const hintCompact = compactProfileName(hintUsername);
 
   let matchedProfileId = null;
   let matchedProfileName = '';
   let cdpCookies = [];
 
-  // 1. Quét các trình duyệt GemLogin đang mở qua CDP
-  const runningBrowsers = await getRunningGemLoginBrowsers();
-  const profiles = await listGemLoginProfiles();
-  const profileById = new Map(profiles.map(p => [Number(p.id), p]));
+  const runningSessions = await getRunningAptmSessions();
+  const cdpSessions = runningSessions.filter(s => Boolean(s.address));
+  if (cdpSessions.length > 0) {
+    const profiles = await listAptmProfiles();
+    const profileById = new Map(profiles.map(p => [String(p.id), p]));
 
-  for (const rb of runningBrowsers) {
-    const pInfo = profileById.get(Number(rb.profileId));
-    const allCookies = await getCookiesViaCDP(rb.address);
-    const domainCookies = allCookies.filter(c => {
-      const d = (c.domain || '').replace(/^\./, '').toLowerCase();
-      return d === targetDomain || d.endsWith('.' + targetDomain);
-    });
-    if (domainCookies.length === 0) continue;
+    for (const rb of cdpSessions) {
+      const pInfo = profileById.get(String(rb.profileId));
+      const allCookies = await getCookiesViaCDP(rb.address);
+      const domainCookies = allCookies.filter(c => {
+        const d = (c.domain || '').replace(/^\./, '').toLowerCase();
+        return d === targetDomain || d.endsWith('.' + targetDomain);
+      });
+      if (domainCookies.length === 0) continue;
 
-    const candidateMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
-    const isMatch =
-      (hintUsername && pInfo && pInfo.name.trim().toLowerCase() === hintUsername.trim().toLowerCase()) ||
-      (ids.csrftoken && candidateMap.get('csrftoken') === ids.csrftoken) ||
-      (ids.spc_f && candidateMap.get('SPC_F') === ids.spc_f) ||
-      (ids.spc_u && candidateMap.get('SPC_U') === ids.spc_u) ||
-      runningBrowsers.length === 1;
+      const candidateMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
+      const pNorm = pInfo ? normalizeProfileName(pInfo.name) : '';
+      const pCompact = pInfo ? compactProfileName(pInfo.name) : '';
+      const isMatch =
+        (hintNorm && (pNorm === hintNorm || (hintCompact && pCompact === hintCompact))) ||
+        (ids.csrftoken && candidateMap.get('csrftoken') === ids.csrftoken) ||
+        (ids.spc_f && candidateMap.get('SPC_F') === ids.spc_f) ||
+        (ids.spc_u && candidateMap.get('SPC_U') === ids.spc_u) ||
+        cdpSessions.length === 1;
 
-    if (isMatch) {
-      matchedProfileId = rb.profileId;
-      matchedProfileName = pInfo ? pInfo.name.trim() : '';
-      cdpCookies = domainCookies;
-      break;
+      if (isMatch) {
+        matchedProfileId = rb.profileId;
+        matchedProfileName = pInfo ? String(pInfo.name || '').trim() : '';
+        cdpCookies = domainCookies;
+        break;
+      }
     }
   }
 
@@ -495,25 +664,8 @@ async function enrichCookieFromGemLogin(partialCookieStr, countryCode = 'vn', hi
       cookie: serializeCookieMap(mergedMap, countryCode),
       profileId: matchedProfileId,
       profileName: matchedProfileName,
-      source: 'gemlogin-cdp'
+      source: 'aptmbrowser-cdp'
     };
-  }
-
-  // 2. Nếu không tìm thấy qua CDP đang chạy, kiểm tra file SQLite Cookies của profile khớp tên hoặc khớp csrftoken/SPC_F
-  if (hintUsername) {
-    const pMatch = profiles.find(p => (p.name || '').trim().toLowerCase() === hintUsername.trim().toLowerCase());
-    if (pMatch) {
-      const sqlCookies = await readGemLoginProfileSqliteCookies(pMatch.profile_path, targetDomain);
-      if (sqlCookies.length > 0) {
-        const mergedMap = buildCookieMapFromCookieObjects(sqlCookies, targetDomain, baseMap);
-        return {
-          cookie: serializeCookieMap(mergedMap, countryCode),
-          profileId: pMatch.id,
-          profileName: pMatch.name.trim(),
-          source: 'gemlogin-sqlite'
-        };
-      }
-    }
   }
 
   return {
@@ -609,8 +761,8 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
   }
   if (!detectedCountry) detectedCountry = 'vn';
 
-  // Tự động làm giàu cookie từ GemLogin CDP/SQLite nếu extension bị trình duyệt ẩn HttpOnly cookies
-  const enriched = await enrichCookieFromGemLogin(cookie, detectedCountry, username);
+  // Tự động làm giàu cookie từ APTMBrowser CDP nếu extension bị trình duyệt ẩn HttpOnly cookies
+  const enriched = await enrichCookieFromAptmBrowser(cookie, detectedCountry, username);
   const fullCookieStr = enriched.cookie;
   const ids = extractCookieIdentifiers(fullCookieStr);
   const effectiveUsername = (username || enriched.profileName || '').trim();
@@ -643,10 +795,12 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
     if (matchedThread) matchBy = `SPC_F`;
   }
 
-  // 4. Khớp theo Username / Tên Profile GemLogin (VD: PH3009, S29)
+  // 4. Khớp theo Username / Tên Profile APTMBrowser (VD: PH3009, PH_1230)
   if (!matchedThread && effectiveUsername) {
+    const effNorm = normalizeProfileName(effectiveUsername);
+    const effCompact = compactProfileName(effectiveUsername);
     matchedThread = threads.find(
-      t => (t.username || '').trim().toLowerCase() === effectiveUsername.toLowerCase()
+      t => normalizeProfileName(t.username) === effNorm || (effCompact && compactProfileName(t.username) === effCompact)
     );
     if (matchedThread) matchBy = `Username (${effectiveUsername})`;
   }
@@ -672,7 +826,7 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
     };
   }
 
-  // Ngay cả khi chưa khớp luồng nào trong DB, vẫn trả về chuỗi Cookie đầy đủ (đã lấy từ CDP/SQLite) cho Popup hiển thị!
+  // Ngay cả khi chưa khớp luồng nào trong DB, vẫn trả về chuỗi Cookie đầy đủ cho Popup hiển thị!
   return {
     success: false,
     cookie: fullCookieStr,
@@ -685,54 +839,79 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
 }
 
 /**
- * Tìm Profile GemLogin tương ứng với một Luồng (theo tên username hoặc theo SPC_U / SPC_F trong SQLite)
+ * Tìm Profile APTMBrowser tương ứng với một Luồng / Tài khoản
+ * Ưu tiên: tên chính xác -> tên chuẩn hóa (bỏ _/-/khoảng trắng) -> ghép mã quốc gia + số (VD: ph + 101 -> PH101 / PH_101) -> khớp CDP đang mở theo SPC_U/SPC_F -> khớp gần đúng an toàn
  */
-async function findGemLoginProfileForThread(thread, profilesList = null) {
-  const profiles = profilesList || (await listGemLoginProfiles());
+async function findAptmProfileForThread(thread, profilesList = null) {
+  const profiles = profilesList || (await listAptmProfiles({ autoBoot: true }));
   if (!profiles || profiles.length === 0) return null;
 
-  const threadUsername = (thread.username || '').trim().toLowerCase();
+  const rawUser = String(thread.username || '').trim();
+  const userNorm = normalizeProfileName(rawUser);
+  const userCompact = compactProfileName(rawUser);
+  const countryCode = normalizeProfileName(thread.country || 'vn');
   const threadIds = extractCookieIdentifiers(thread.cookie);
-  const targetDomain = getShopeeDomainByCountry(thread.country || 'vn');
+  const targetDomain = getShopeeDomainByCountry(countryCode);
 
-  // 1. Ưu tiên khớp chính xác theo tên Profile === Username (VD: PH3009 === PH3009)
-  if (threadUsername) {
-    const exactMatch = profiles.find(p => (p.name || '').trim().toLowerCase() === threadUsername);
+  // 1. Khớp chính xác theo tên Profile === Username (VD: PH3001 === PH3001)
+  if (userNorm) {
+    const exactMatch = profiles.find(p => normalizeProfileName(p.name) === userNorm);
     if (exactMatch) return exactMatch;
   }
 
-  // 2. Quét các file SQLite Cookies sẵn có trên ổ cứng để tìm SPC_U hoặc SPC_F trùng khớp
+  // 2. Khớp chuẩn hóa bỏ gạch dưới / khoảng trắng (VD: PH1230 === PH_1230)
+  if (userCompact) {
+    const compactMatch = profiles.find(p => compactProfileName(p.name) === userCompact);
+    if (compactMatch) return compactMatch;
+  }
+
+  // 3. Nếu username dạng số (VD: 101, 2001) -> thử khớp tiền tố quốc gia (VD: PH101, PH_101)
+  if (userCompact && /^\d+$/.test(userCompact) && countryCode) {
+    const prefixedCompact = `${countryCode}${userCompact}`;
+    const prefixedMatch = profiles.find(p => compactProfileName(p.name) === prefixedCompact);
+    if (prefixedMatch) return prefixedMatch;
+  }
+
+  // 4. Kiểm tra các Profile APTMBrowser đang mở có CDP xem profile nào chứa đúng SPC_U / SPC_F
   if (threadIds.spc_u || threadIds.spc_f) {
-    for (const p of profiles) {
-      const sqlCookies = await readGemLoginProfileSqliteCookies(p.profile_path, targetDomain);
-      if (sqlCookies.length === 0) continue;
-      const cMap = buildCookieMapFromCookieObjects(sqlCookies, targetDomain);
+    const running = await getRunningAptmSessions();
+    const profileById = new Map(profiles.map(p => [String(p.id), p]));
+    for (const rb of running) {
+      if (!rb.address) continue;
+      const cdpCookies = await getCookiesViaCDP(rb.address);
+      const domainCookies = cdpCookies.filter(c => {
+        const d = (c.domain || '').replace(/^\./, '').toLowerCase();
+        return d === targetDomain || d.endsWith('.' + targetDomain);
+      });
+      if (domainCookies.length === 0) continue;
+      const cMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
       if (
         (threadIds.spc_u && cMap.get('SPC_U') === threadIds.spc_u) ||
         (threadIds.spc_f && cMap.get('SPC_F') === threadIds.spc_f)
       ) {
-        return p;
+        const matched = profileById.get(String(rb.profileId));
+        if (matched) return matched;
       }
     }
   }
 
-  // 3. Khớp gần đúng theo tên (chứa username)
-  if (threadUsername && threadUsername.length >= 3) {
-    const partialMatch = profiles.find(p => (p.name || '').trim().toLowerCase().includes(threadUsername));
+  // 5. Khớp gần đúng an toàn (chỉ cho username dạng chữ >= 4 ký tự, tránh số ngắn như "101" khớp nhầm "PH_1101")
+  if (userNorm && userNorm.length >= 4 && !/^\d+$/.test(userNorm)) {
+    const partialMatch = profiles.find(p => normalizeProfileName(p.name).includes(userNorm));
     if (partialMatch) return partialMatch;
   }
 
   return null;
 }
 
-// Hàng đợi tuần tự cho việc bật trình duyệt GemLogin (tránh bật 20 Chrome cùng lúc gây tràn RAM)
-let _gemloginBrowserQueue = Promise.resolve();
-function enqueueGemLoginBrowserTask(taskFn) {
-  const next = _gemloginBrowserQueue.then(() => taskFn()).catch((err) => ({
+// Hàng đợi tuần tự cho việc bật trình duyệt APTMBrowser (tránh bật 20 Chrome cùng lúc gây tràn RAM)
+let _aptmBrowserQueue = Promise.resolve();
+function enqueueAptmBrowserTask(taskFn) {
+  const next = _aptmBrowserQueue.then(() => taskFn()).catch((err) => ({
     success: false,
-    error: err?.message || 'Lỗi hàng đợi GemLogin'
+    error: err?.message || 'Lỗi hàng đợi APTMBrowser'
   }));
-  _gemloginBrowserQueue = next.then(() => {}, () => {});
+  _aptmBrowserQueue = next.then(() => {}, () => {});
   return next;
 }
 
@@ -742,6 +921,7 @@ const _activeInteractiveWatchers = new Map();
  * Điều hướng tab trống (chrome://newtab/) của trình duyệt vừa mở tới trang Shopee để người dùng thao tác ngay
  */
 async function navigateBlankTabToShopee(debuggingAddress, targetDomain) {
+  if (!debuggingAddress) return;
   try {
     const listRes = await axios.get(`http://${debuggingAddress}/json/list`, { timeout: 3000 });
     const pages = (listRes.data || []).filter(t => t.type === 'page');
@@ -781,12 +961,12 @@ async function navigateBlankTabToShopee(debuggingAddress, targetDomain) {
 }
 
 /**
- * Theo dõi ngầm trình duyệt GemLogin đang mở cho người dùng tương tác bằng tay:
- * - Cứ mỗi 2.5s đọc tĩnh Storage.getCookies để lưu bản Cookie hợp lệ mới nhất vào bộ nhớ tạm.
- * - Ngay khi người dùng đóng cửa sổ trình duyệt GemLogin, tự động lưu Cookie mới nhất vào DB và cho chạy lại luồng!
+ * Theo dõi ngầm trình duyệt APTMBrowser đang mở cho người dùng tương tác bằng tay:
+ * - Cứ mỗi 2.5s đọc tĩnh CDP Storage.getCookies để lưu bản Cookie hợp lệ mới nhất vào bộ nhớ tạm.
+ * - Ngay khi người dùng đóng cửa sổ trình duyệt APTMBrowser, tự động lưu Cookie mới nhất vào DB và cho chạy lại luồng!
  */
-function startInteractiveGemLoginWatcher({ profile, debuggingAddress, targetDomain, countryCode, thread, userId, username, autoStart = true }) {
-  const profId = Number(profile.id);
+function startInteractiveAptmWatcher({ profile, debuggingAddress, targetDomain, countryCode, thread, userId, username, autoStart = true }) {
+  const profId = String(profile.id);
   if (_activeInteractiveWatchers.has(profId)) {
     clearInterval(_activeInteractiveWatchers.get(profId).timer);
     _activeInteractiveWatchers.delete(profId);
@@ -803,7 +983,7 @@ function startInteractiveGemLoginWatcher({ profile, debuggingAddress, targetDoma
     state.busy = true;
     try {
       await axios.get(`http://${debuggingAddress}/json/version`, { timeout: 1500 });
-      // Trình duyệt vẫn đang mở -> đọc tĩnh Storage.getCookies
+      // Trình duyệt vẫn đang mở -> đọc tĩnh Cookies qua CDP
       const cdpCookies = await getCookiesViaCDP(debuggingAddress);
       const domainCookies = cdpCookies.filter(c => {
         const d = (c.domain || '').replace(/^\./, '').toLowerCase();
@@ -828,9 +1008,9 @@ function startInteractiveGemLoginWatcher({ profile, debuggingAddress, targetDoma
               db.run('UPDATE users SET cookie = ? WHERE id = ?', [state.latestCookie, userId], err => (err ? rej(err) : res()))
             );
           }
-          console.log(`✅ [GemLogin Interactive] Người dùng đã đóng profile #${profile.id} (${profile.name}) -> Tự động lưu Cookie mới cho ${username}!`);
+          console.log(`✅ [APTMBrowser Interactive] Người dùng đã đóng profile ${profile.name} (${profile.id}) -> Tự động lưu Cookie mới cho ${username}!`);
         } catch (saveErr) {
-          console.error('[GemLogin Interactive] Lỗi lưu Cookie khi đóng trình duyệt:', saveErr.message);
+          console.error('[APTMBrowser Interactive] Lỗi lưu Cookie khi đóng trình duyệt:', saveErr.message);
         }
       }
     } finally {
@@ -843,15 +1023,15 @@ function startInteractiveGemLoginWatcher({ profile, debuggingAddress, targetDoma
 
 /**
  * Chế độ tương tác bằng tay khi bấm nút "🔑" (Chìa khóa):
- * - Bấm lần 1 (khi trình duyệt chưa mở): Bật đúng GemLogin Profile lên màn hình, mở trang Shopee và giữ nguyên để người dùng thao tác bằng tay.
+ * - Bấm lần 1 (khi trình duyệt chưa mở): Bật đúng APTMBrowser Profile lên màn hình, mở trang Shopee và giữ nguyên để người dùng thao tác bằng tay.
  * - Bấm lần 2 (khi trình duyệt đang mở): Lấy Cookie mới nhất từ trình duyệt, lưu vào DB, đóng trình duyệt và cho chạy lại luồng.
  */
-async function openOrHarvestGemLoginInteractive({ profile, targetDomain, countryCode, thread = null, userId = null, username = '', autoStart = true }) {
-  const profId = Number(profile.id);
-  const runningBefore = await getRunningGemLoginBrowsers();
-  const alreadyOpen = runningBefore.find(b => Number(b.profileId) === profId);
+async function openOrHarvestAptmInteractive({ profile, targetDomain, countryCode, thread = null, userId = null, username = '', autoStart = true }) {
+  const profId = String(profile.id);
+  const runningBefore = await getRunningAptmSessions({ autoBoot: true });
+  const alreadyOpen = runningBefore.find(b => String(b.profileId) === profId);
 
-  // TRƯỜNG HỢP 1: Profile chưa mở -> Bật GemLogin Profile lên để người dùng thao tác bằng tay
+  // TRƯỜNG HỢP 1: Profile chưa mở -> Bật APTMBrowser Profile lên để người dùng thao tác bằng tay
   if (!alreadyOpen) {
     try {
       // Tạm dừng luồng trong lúc người dùng đang thao tác trên trình duyệt để tránh xung đột request
@@ -861,9 +1041,13 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
         );
       }
 
-      console.log(`🖐️ [GemLogin Interactive] Đang bật profile #${profile.id} (${profile.name}) cho người dùng thao tác bằng tay...`);
-      const startRes = await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/start/${profile.id}`, { timeout: 30000 });
-      const debuggingAddress = startRes.data?.data?.remote_debugging_address;
+      console.log(`🖐️ [APTMBrowser Interactive] Đang bật profile ${profile.name} (${profile.id}) cho người dùng thao tác bằng tay...`);
+      const started = await startAptmProfile(profile.id, {
+        cdp: true,
+        headless: false,
+        startUrl: `https://${targetDomain}`
+      });
+      const debuggingAddress = started.debuggingAddress;
 
       if (!debuggingAddress) {
         return {
@@ -871,12 +1055,12 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
           threadId: thread ? thread.id : null,
           userId,
           username,
-          error: `Không thể khởi động Profile GemLogin #${profile.id} (${profile.name})`
+          error: `Không lấy được cổng CDP của Profile APTMBrowser ${profile.name} (${profile.id})`
         };
       }
 
       await navigateBlankTabToShopee(debuggingAddress, targetDomain);
-      startInteractiveGemLoginWatcher({
+      startInteractiveAptmWatcher({
         profile,
         debuggingAddress,
         targetDomain,
@@ -891,13 +1075,13 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
         success: true,
         openedOnly: true,
         layer: '3B-Interactive',
-        method: `GemLogin Interactive (#${profile.id} - ${profile.name})`,
+        method: `APTMBrowser Interactive (${profile.name} - ${profile.id})`,
         profileId: profile.id,
         profileName: profile.name,
         threadId: thread ? thread.id : null,
         userId: userId || (thread ? thread.user_id : null),
         username,
-        message: `Đã bật Profile GemLogin #${profile.id} (${profile.name})! Hãy thao tác bằng tay trên trình duyệt, sau đó bấm lại nút 🔑 (hoặc đóng trình duyệt) để lưu Cookie.`
+        message: `Đã bật Profile APTMBrowser ${profile.name}! Hãy thao tác bằng tay trên trình duyệt, sau đó bấm lại nút 🔑 (hoặc đóng trình duyệt) để lưu Cookie.`
       };
     } catch (err) {
       return {
@@ -905,12 +1089,22 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
         threadId: thread ? thread.id : null,
         userId,
         username,
-        error: `Lỗi bật GemLogin #${profile.id}: ${err.message}`
+        error: `Lỗi bật APTMBrowser ${profile.name}: ${err.message}`
       };
     }
   }
 
   // TRƯỜNG HỢP 2: Profile đang mở sẵn -> Người dùng bấm 🔑 lần 2 sau khi thao tác xong -> Thu hoạch Cookie & đóng trình duyệt
+  if (!alreadyOpen.address) {
+    return {
+      success: false,
+      threadId: thread ? thread.id : null,
+      userId,
+      username,
+      error: `Profile APTMBrowser ${profile.name} đang được mở thủ công (không có cổng CDP). Hãy đóng cửa sổ profile đó trên APTMBrowser rồi bấm lại 🔑!`
+    };
+  }
+
   if (_activeInteractiveWatchers.has(profId)) {
     clearInterval(_activeInteractiveWatchers.get(profId).timer);
     _activeInteractiveWatchers.delete(profId);
@@ -932,7 +1126,7 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
         threadId: thread ? thread.id : null,
         userId,
         username,
-        error: `Trình duyệt GemLogin #${profile.id} (${profile.name}) chưa đăng nhập Shopee (SPC_U=-). Hãy đăng nhập trên trình duyệt đang mở rồi bấm lại 🔑!`
+        error: `Trình duyệt APTMBrowser ${profile.name} chưa đăng nhập Shopee (SPC_U=-). Hãy đăng nhập trên trình duyệt đang mở rồi bấm lại 🔑!`
       };
     }
 
@@ -944,15 +1138,13 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
       );
     }
 
-    try {
-      await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/close/${profile.id}`, { timeout: 10000 });
-    } catch (_) {}
+    await stopAptmProfile(profile.id);
 
     return {
       success: true,
       openedOnly: false,
       layer: '3B-Interactive',
-      method: `GemLogin (#${profile.id} - ${profile.name})`,
+      method: `APTMBrowser (${profile.name})`,
       profileId: profile.id,
       profileName: profile.name,
       threadId: thread ? thread.id : null,
@@ -960,7 +1152,7 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
       username,
       keyCount: finalIds.keyCount,
       cookie: finalCookie,
-      message: `[${username}] Đã lưu Cookie mới (${finalIds.keyCount} keys) từ GemLogin #${profile.id} & tự chạy lại!`
+      message: `[${username}] Đã lưu Cookie mới (${finalIds.keyCount} keys) từ APTMBrowser ${profile.name} & tự chạy lại!`
     };
   } catch (err) {
     return {
@@ -968,16 +1160,136 @@ async function openOrHarvestGemLoginInteractive({ profile, targetDomain, country
       threadId: thread ? thread.id : null,
       userId,
       username,
-      error: `Lỗi đọc Cookie từ GemLogin #${profile.id}: ${err.message}`
+      error: `Lỗi đọc Cookie từ APTMBrowser ${profile.name}: ${err.message}`
     };
   }
 }
 
 /**
- * LỚP 3: Khôi phục Cookie cho 1 luồng kết hợp cả Lớp 1 (Silent HTTP Refresh) + Lớp 3A (GemLogin SQLite) + Lớp 3B (GemLogin Browser CDP)
+ * Helper chung cho Lớp 3B: mở profile APTMBrowser qua Local API (có CDP), lấy cookie Shopee và tự đóng profile nếu do Tool mở
+ */
+async function harvestCookieFromAptmBrowserAuto({ profile, targetDomain, countryCode, thread = null, userId = null, username = '', autoStart = true }) {
+  return enqueueAptmBrowserTask(async () => {
+    const runningBefore = await getRunningAptmSessions({ autoBoot: true });
+    const alreadyOpen = runningBefore.find(b => String(b.profileId) === String(profile.id));
+    let debuggingAddress = alreadyOpen ? alreadyOpen.address : null;
+    let startedByUs = false;
+
+    try {
+      if (alreadyOpen && !debuggingAddress) {
+        return {
+          success: false,
+          threadId: thread ? thread.id : null,
+          userId,
+          username,
+          error: `Profile APTMBrowser ${profile.name} đang mở thủ công không có cổng CDP — hãy đóng profile đó rồi thử lại!`
+        };
+      }
+
+      if (!debuggingAddress) {
+        console.log(`🚀 [Lớp 3B - APTMBrowser API] Đang mở profile ${profile.name} (${profile.id}) để lấy lại Cookie...`);
+        const started = await startAptmProfile(profile.id, {
+          cdp: true,
+          headless: false
+        });
+        debuggingAddress = started.debuggingAddress;
+        startedByUs = !started.alreadyRunning;
+      }
+
+      if (!debuggingAddress) {
+        return {
+          success: false,
+          threadId: thread ? thread.id : null,
+          userId,
+          username,
+          error: `APTMBrowser không trả về cổng CDP cho profile ${profile.name} (${profile.id})`
+        };
+      }
+
+      // Đọc trực tiếp từ bộ nhớ trình duyệt qua CDP (không mở tab mới nếu đã có đủ SPC_ST & SPC_U để tránh kích hoạt Captcha)
+      let cdpCookies = await getCookiesViaCDP(debuggingAddress);
+      let domainCookies = cdpCookies.filter(c => {
+        const d = (c.domain || '').replace(/^\./, '').toLowerCase();
+        return d === targetDomain || d.endsWith('.' + targetDomain);
+      });
+      let mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
+
+      if (!mergedMap.get('SPC_ST') || !mergedMap.get('SPC_U') || mergedMap.get('SPC_U') === '-') {
+        if (!alreadyOpen) {
+          console.log(`🔄 [Lớp 3B - APTMBrowser CDP] Đang làm mới phiên Shopee (${targetDomain}) trên profile ${profile.name}...`);
+          cdpCookies = await getCookiesViaCDP(debuggingAddress, {
+            navigateDomain: targetDomain,
+            waitMs: 5000
+          });
+          domainCookies = cdpCookies.filter(c => {
+            const d = (c.domain || '').replace(/^\./, '').toLowerCase();
+            return d === targetDomain || d.endsWith('.' + targetDomain);
+          });
+          mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain, mergedMap);
+        }
+      }
+
+      const finalCookie = serializeCookieMap(mergedMap, countryCode);
+      const finalIds = extractCookieIdentifiers(finalCookie);
+
+      if (!finalIds.spc_u || (!finalIds.hasSpcSt && !finalIds.hasSpcEc)) {
+        return {
+          success: false,
+          threadId: thread ? thread.id : null,
+          userId,
+          username,
+          error: `Profile APTMBrowser ${profile.name} (${profile.id}) đã bị văng đăng nhập Shopee (SPC_U=-). Vui lòng mở APTMBrowser đăng nhập lại!`
+        };
+      }
+
+      if (thread && thread.id) {
+        await applyRecoveredCookieToThread(thread, finalCookie, autoStart);
+      } else if (userId) {
+        await new Promise((res, rej) =>
+          db.run('UPDATE users SET cookie = ? WHERE id = ?', [finalCookie, userId], err => (err ? rej(err) : res()))
+        );
+      }
+
+      console.log(`✅ [Lớp 3B - APTMBrowser CDP] Đã khôi phục Cookie (${finalIds.keyCount} keys) từ APTMBrowser ${profile.name} cho ${username}`);
+
+      return {
+        success: true,
+        layer: '3B',
+        method: `APTMBrowser (${profile.name})`,
+        profileId: profile.id,
+        profileName: profile.name,
+        threadId: thread ? thread.id : null,
+        userId: userId || (thread ? thread.user_id : null),
+        username,
+        keyCount: finalIds.keyCount,
+        cookie: finalCookie
+      };
+    } catch (err) {
+      return {
+        success: false,
+        threadId: thread ? thread.id : null,
+        userId,
+        username,
+        error: `Lỗi kết nối APTMBrowser API: ${err.message}`
+      };
+    } finally {
+      // Tự động đóng trình duyệt APTMBrowser nếu do Tool MLS mở ra
+      if (startedByUs) {
+        const closed = await stopAptmProfile(profile.id);
+        if (closed) {
+          console.log(`🔒 [Lớp 3B - APTMBrowser API] Đã tự động đóng profile ${profile.name} (${profile.id})`);
+        }
+      }
+    }
+  });
+}
+
+/**
+ * LỚP 3: Khôi phục Cookie cho 1 luồng kết hợp Lớp 1 (Silent HTTP Refresh) + Lớp 3B (APTMBrowser CDP / Interactive)
  */
 async function recoverThreadCookie(threadId, options = {}) {
-  const { forceGemLogin = false, interactive = false, autoStart = true } = options;
+  const forceBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
+  const { interactive = false, autoStart = true } = options;
   const threads = await getAllThreadsWithUsers();
   const thread = threads.find(t => Number(t.id) === Number(threadId));
   if (!thread) {
@@ -987,16 +1299,25 @@ async function recoverThreadCookie(threadId, options = {}) {
   const targetDomain = getShopeeDomainByCountry(thread.country || 'vn');
 
   if (interactive) {
-    const profile = await findGemLoginProfileForThread(thread);
+    const apiBase = await resolveAptmApiBase({ autoBoot: true });
+    if (!apiBase) {
+      return {
+        success: false,
+        threadId: thread.id,
+        username: thread.username,
+        error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`
+      };
+    }
+    const profile = await findAptmProfileForThread(thread);
     if (!profile) {
       return {
         success: false,
         threadId: thread.id,
         username: thread.username,
-        error: `Không tìm thấy Profile GemLogin nào khớp với tài khoản "${thread.username}"`
+        error: `Không tìm thấy Profile APTMBrowser nào khớp với tài khoản "${thread.username}"`
       };
     }
-    return openOrHarvestGemLoginInteractive({
+    return openOrHarvestAptmInteractive({
       profile,
       targetDomain,
       countryCode: thread.country || 'vn',
@@ -1006,6 +1327,7 @@ async function recoverThreadCookie(threadId, options = {}) {
       autoStart
     });
   }
+
   const proxyObj = thread.proxy_host && thread.proxy_port
     ? {
         host: thread.proxy_host,
@@ -1015,8 +1337,8 @@ async function recoverThreadCookie(threadId, options = {}) {
       }
     : null;
 
-  // BƯỚC 1 (Lớp 1): Thử Silent HTTP Refresh trước (nếu không ép buộc mở GemLogin)
-  if (!forceGemLogin && thread.cookie) {
+  // BƯỚC 1 (Lớp 1): Thử Silent HTTP Refresh trước (nếu không ép buộc mở APTMBrowser)
+  if (!forceBrowser && thread.cookie) {
     const l1 = await silentRefreshCookie(thread.cookie, thread.country, proxyObj);
     if (l1.success) {
       await applyRecoveredCookieToThread(thread, l1.cookie, autoStart);
@@ -1032,130 +1354,36 @@ async function recoverThreadCookie(threadId, options = {}) {
     }
   }
 
-  // BƯỚC 2 (Lớp 3): Tìm Profile trong GemLogin
-  const profile = await findGemLoginProfileForThread(thread);
+  // BƯỚC 2 (Lớp 3): Tìm Profile trong APTMBrowser
+  const apiBase = await resolveAptmApiBase({ autoBoot: true });
+  if (!apiBase) {
+    return {
+      success: false,
+      threadId: thread.id,
+      username: thread.username,
+      error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`
+    };
+  }
+
+  const profile = await findAptmProfileForThread(thread);
   if (!profile) {
     return {
       success: false,
       threadId: thread.id,
       username: thread.username,
-      error: `Không tìm thấy Profile GemLogin nào khớp với tài khoản "${thread.username}"`
+      error: `Không tìm thấy Profile APTMBrowser nào khớp với tài khoản "${thread.username}"`
     };
   }
 
-  // BƯỚC 2A (Lớp 3A): Thử đọc trực tiếp từ SQLite của GemLogin Profile (không cần bật Chrome nếu cookie trong SQLite còn sống)
-  if (!forceGemLogin) {
-    const sqlCookies = await readGemLoginProfileSqliteCookies(profile.profile_path, targetDomain);
-    if (sqlCookies.length > 0) {
-      const sqlMap = buildCookieMapFromCookieObjects(sqlCookies, targetDomain, parseCookieToMap(thread.cookie));
-      if (sqlMap.get('SPC_ST') && sqlMap.get('SPC_F')) {
-        const candidateCookie = serializeCookieMap(sqlMap, thread.country);
-        const checkSql = await silentRefreshCookie(candidateCookie, thread.country, proxyObj);
-        if (checkSql.success) {
-          await applyRecoveredCookieToThread(thread, checkSql.cookie, autoStart);
-          console.log(`⚡ [Lớp 3A - GemLogin SQLite] Lấy Cookie trực tiếp từ ổ cứng GemLogin (#${profile.id} ${profile.name}) cho luồng #${thread.id}`);
-          return {
-            success: true,
-            layer: '3A',
-            method: `GemLogin SQLite (#${profile.id} - ${profile.name})`,
-            threadId: thread.id,
-            username: thread.username,
-            cookie: checkSql.cookie
-          };
-        }
-      }
-    }
-  }
-
-  // BƯỚC 2B (Lớp 3B): Mở Profile GemLogin qua API http://127.0.0.1:1010/api/profiles/start/:id -> Lấy Cookie qua CDP -> Đóng Profile
-  return enqueueGemLoginBrowserTask(async () => {
-    const runningBefore = await getRunningGemLoginBrowsers();
-    const alreadyOpen = runningBefore.find(b => Number(b.profileId) === Number(profile.id));
-    let debuggingAddress = alreadyOpen ? alreadyOpen.address : null;
-    let startedByUs = false;
-
-    try {
-      if (!debuggingAddress) {
-        console.log(`🚀 [Lớp 3B - GemLogin API] Đang mở profile #${profile.id} (${profile.name}) để lấy lại Cookie...`);
-        const startRes = await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/start/${profile.id}`, {
-          timeout: 30000
-        });
-        debuggingAddress = startRes.data?.data?.remote_debugging_address;
-        startedByUs = true;
-      }
-
-      if (!debuggingAddress) {
-        return {
-          success: false,
-          threadId: thread.id,
-          username: thread.username,
-          error: `GemLogin không trả về remote_debugging_address cho profile #${profile.id} (${profile.name})`
-        };
-      }
-
-      // Đọc trực tiếp từ bộ nhớ trình duyệt qua CDP Storage.getCookies (không mở tab mới nếu đã có đủ SPC_ST & SPC_U để tránh kích hoạt Captcha)
-      let cdpCookies = await getCookiesViaCDP(debuggingAddress);
-      let domainCookies = cdpCookies.filter(c => {
-        const d = (c.domain || '').replace(/^\./, '').toLowerCase();
-        return d === targetDomain || d.endsWith('.' + targetDomain);
-      });
-      let mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
-
-      if (!mergedMap.get('SPC_ST') || !mergedMap.get('SPC_U') || mergedMap.get('SPC_U') === '-') {
-        if (!alreadyOpen) {
-          console.log(`🔄 [Lớp 3B - GemLogin CDP] Đang làm mới phiên Shopee (${targetDomain}) trên profile #${profile.id}...`);
-          cdpCookies = await getCookiesViaCDP(debuggingAddress, {
-            navigateDomain: targetDomain,
-            waitMs: 5000
-          });
-          domainCookies = cdpCookies.filter(c => {
-            const d = (c.domain || '').replace(/^\./, '').toLowerCase();
-            return d === targetDomain || d.endsWith('.' + targetDomain);
-          });
-          mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain, mergedMap);
-        }
-      }
-
-      const finalCookie = serializeCookieMap(mergedMap, thread.country);
-      const finalIds = extractCookieIdentifiers(finalCookie);
-
-      if (!finalIds.spc_u || (!finalIds.hasSpcSt && !finalIds.hasSpcEc)) {
-        return {
-          success: false,
-          threadId: thread.id,
-          username: thread.username,
-          error: `Profile GemLogin #${profile.id} (${profile.name}) đã bị văng đăng nhập Shopee (SPC_U=-). Vui lòng mở GemLogin đăng nhập lại!`
-        };
-      }
-
-      await applyRecoveredCookieToThread(thread, finalCookie, autoStart);
-      console.log(`✅ [Lớp 3B - GemLogin CDP] Đã khôi phục Cookie (${finalIds.keyCount} keys) từ GemLogin #${profile.id} (${profile.name}) cho luồng #${thread.id}`);
-
-      return {
-        success: true,
-        layer: '3B',
-        method: `GemLogin Auto-Browser (#${profile.id} - ${profile.name})`,
-        threadId: thread.id,
-        username: thread.username,
-        keyCount: finalIds.keyCount,
-        cookie: finalCookie
-      };
-    } catch (err) {
-      return {
-        success: false,
-        threadId: thread.id,
-        username: thread.username,
-        error: `Lỗi kết nối GemLogin API: ${err.message}`
-      };
-    } finally {
-      // Tự động đóng trình duyệt GemLogin nếu do Tool MLS mở ra
-      if (startedByUs) {
-        try {
-          await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/close/${profile.id}`, { timeout: 10000 });
-          console.log(`🔒 [Lớp 3B - GemLogin API] Đã tự động đóng profile #${profile.id} (${profile.name})`);
-        } catch (_) {}
-      }
-    }
+  // BƯỚC 3 (Lớp 3B): Mở Profile APTMBrowser qua Local API -> Lấy Cookie qua CDP -> Đóng Profile
+  return harvestCookieFromAptmBrowserAuto({
+    profile,
+    targetDomain,
+    countryCode: thread.country || 'vn',
+    thread,
+    userId: thread.user_id,
+    username: thread.username,
+    autoStart
   });
 }
 
@@ -1163,7 +1391,8 @@ async function recoverThreadCookie(threadId, options = {}) {
  * Khôi phục hàng loạt cho tất cả các luồng đang bị lỗi Cookie (hoặc danh sách threadIds được chọn)
  */
 async function recoverAllDeadCookies(options = {}) {
-  const { threadIds = [], forceGemLogin = false } = options;
+  const { threadIds = [] } = options;
+  const forceAptmBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
   const threads = await getAllThreadsWithUsers();
 
   let targets = [];
@@ -1190,7 +1419,7 @@ async function recoverAllDeadCookies(options = {}) {
   let failed = 0;
 
   for (const t of targets) {
-    const res = await recoverThreadCookie(t.id, { forceGemLogin, autoStart: true });
+    const res = await recoverThreadCookie(t.id, { forceAptmBrowser, autoStart: true });
     results.push(res);
     if (res.success) recovered++;
     else failed++;
@@ -1210,14 +1439,15 @@ async function recoverAllDeadCookies(options = {}) {
  * Khôi phục Cookie cho 1 tài khoản trong bảng users (kể cả khi tài khoản đã có luồng hoặc chưa tạo luồng)
  */
 async function recoverUserCookie(userId, options = {}) {
-  const { forceGemLogin = false, interactive = false, autoStart = true } = options;
+  const forceAptmBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
+  const { interactive = false, autoStart = true } = options;
 
   // Kiểm tra nếu user này đã có luồng trong bảng threads thì gọi luôn recoverThreadCookie để đồng bộ cả 2 bảng
   const existingThread = await new Promise((resolve) => {
     db.get('SELECT id FROM threads WHERE user_id = ?', [userId], (err, row) => resolve(err ? null : row));
   });
   if (existingThread && existingThread.id) {
-    return recoverThreadCookie(existingThread.id, { forceGemLogin, interactive, autoStart });
+    return recoverThreadCookie(existingThread.id, { forceAptmBrowser, interactive, autoStart });
   }
 
   // Trường hợp user chưa tạo luồng: lấy trực tiếp từ bảng users
@@ -1232,7 +1462,16 @@ async function recoverUserCookie(userId, options = {}) {
   const targetDomain = getShopeeDomainByCountry(userCountry);
 
   if (interactive) {
-    const profile = await findGemLoginProfileForThread({
+    const apiBase = await resolveAptmApiBase({ autoBoot: true });
+    if (!apiBase) {
+      return {
+        success: false,
+        userId: user.id,
+        username: user.username,
+        error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`
+      };
+    }
+    const profile = await findAptmProfileForThread({
       username: user.username,
       cookie: user.cookie || '',
       country: userCountry
@@ -1242,10 +1481,10 @@ async function recoverUserCookie(userId, options = {}) {
         success: false,
         userId: user.id,
         username: user.username,
-        error: `Không tìm thấy Profile GemLogin nào khớp với tài khoản "${user.username}"`
+        error: `Không tìm thấy Profile APTMBrowser nào khớp với tài khoản "${user.username}"`
       };
     }
-    return openOrHarvestGemLoginInteractive({
+    return openOrHarvestAptmInteractive({
       profile,
       targetDomain,
       countryCode: userCountry,
@@ -1255,6 +1494,7 @@ async function recoverUserCookie(userId, options = {}) {
       autoStart
     });
   }
+
   let proxyObj = null;
   if (user.proxy) {
     const parts = String(user.proxy).replace(/^https?:\/\//i, '').split(':');
@@ -1269,7 +1509,7 @@ async function recoverUserCookie(userId, options = {}) {
   }
 
   // Lớp 1: Silent HTTP Refresh
-  if (!forceGemLogin && user.cookie) {
+  if (!forceAptmBrowser && user.cookie) {
     const l1 = await silentRefreshCookie(user.cookie, userCountry, proxyObj);
     if (l1.success) {
       await new Promise((res, rej) =>
@@ -1286,8 +1526,18 @@ async function recoverUserCookie(userId, options = {}) {
     }
   }
 
-  // Lớp 3: Tìm Profile trong GemLogin
-  const profile = await findGemLoginProfileForThread({
+  // Lớp 3: Tìm Profile trong APTMBrowser
+  const apiBase = await resolveAptmApiBase({ autoBoot: true });
+  if (!apiBase) {
+    return {
+      success: false,
+      userId: user.id,
+      username: user.username,
+      error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`
+    };
+  }
+
+  const profile = await findAptmProfileForThread({
     username: user.username,
     cookie: user.cookie || '',
     country: userCountry
@@ -1298,115 +1548,18 @@ async function recoverUserCookie(userId, options = {}) {
       success: false,
       userId: user.id,
       username: user.username,
-      error: `Không tìm thấy Profile GemLogin nào khớp với tài khoản "${user.username}"`
+      error: `Không tìm thấy Profile APTMBrowser nào khớp với tài khoản "${user.username}"`
     };
   }
 
-  // Lớp 3A: Đọc SQLite GemLogin
-  if (!forceGemLogin) {
-    const sqlCookies = await readGemLoginProfileSqliteCookies(profile.profile_path, targetDomain);
-    if (sqlCookies.length > 0) {
-      const sqlMap = buildCookieMapFromCookieObjects(sqlCookies, targetDomain, parseCookieToMap(user.cookie));
-      if (sqlMap.get('SPC_ST') && sqlMap.get('SPC_F')) {
-        const candidateCookie = serializeCookieMap(sqlMap, userCountry);
-        const checkSql = await silentRefreshCookie(candidateCookie, userCountry, proxyObj);
-        if (checkSql.success) {
-          await new Promise((res, rej) =>
-            db.run('UPDATE users SET cookie = ? WHERE id = ?', [checkSql.cookie, user.id], err => (err ? rej(err) : res()))
-          );
-          return {
-            success: true,
-            layer: '3A',
-            method: `GemLogin SQLite (#${profile.id} - ${profile.name})`,
-            userId: user.id,
-            username: user.username,
-            cookie: checkSql.cookie
-          };
-        }
-      }
-    }
-  }
-
-  // Lớp 3B: Mở trình duyệt GemLogin -> CDP Storage.getCookies -> Đóng trình duyệt
-  return enqueueGemLoginBrowserTask(async () => {
-    const runningBefore = await getRunningGemLoginBrowsers();
-    const alreadyOpen = runningBefore.find(b => Number(b.profileId) === Number(profile.id));
-    let debuggingAddress = alreadyOpen ? alreadyOpen.address : null;
-    let startedByUs = false;
-
-    try {
-      if (!debuggingAddress) {
-        const startRes = await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/start/${profile.id}`, { timeout: 30000 });
-        debuggingAddress = startRes.data?.data?.remote_debugging_address;
-        startedByUs = true;
-      }
-
-      if (!debuggingAddress) {
-        return {
-          success: false,
-          userId: user.id,
-          username: user.username,
-          error: `GemLogin không trả về remote_debugging_address cho profile #${profile.id} (${profile.name})`
-        };
-      }
-
-      let cdpCookies = await getCookiesViaCDP(debuggingAddress);
-      let domainCookies = cdpCookies.filter(c => {
-        const d = (c.domain || '').replace(/^\./, '').toLowerCase();
-        return d === targetDomain || d.endsWith('.' + targetDomain);
-      });
-      let mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain);
-
-      if (!mergedMap.get('SPC_ST') || !mergedMap.get('SPC_U') || mergedMap.get('SPC_U') === '-') {
-        if (!alreadyOpen) {
-          cdpCookies = await getCookiesViaCDP(debuggingAddress, { navigateDomain: targetDomain, waitMs: 5000 });
-          domainCookies = cdpCookies.filter(c => {
-            const d = (c.domain || '').replace(/^\./, '').toLowerCase();
-            return d === targetDomain || d.endsWith('.' + targetDomain);
-          });
-          mergedMap = buildCookieMapFromCookieObjects(domainCookies, targetDomain, mergedMap);
-        }
-      }
-
-      const finalCookie = serializeCookieMap(mergedMap, userCountry);
-      const finalIds = extractCookieIdentifiers(finalCookie);
-
-      if (!finalIds.spc_u || (!finalIds.hasSpcSt && !finalIds.hasSpcEc)) {
-        return {
-          success: false,
-          userId: user.id,
-          username: user.username,
-          error: `Profile GemLogin #${profile.id} (${profile.name}) đã bị văng đăng nhập Shopee (SPC_U=-). Vui lòng mở GemLogin đăng nhập lại!`
-        };
-      }
-
-      await new Promise((res, rej) =>
-        db.run('UPDATE users SET cookie = ? WHERE id = ?', [finalCookie, user.id], err => (err ? rej(err) : res()))
-      );
-
-      return {
-        success: true,
-        layer: '3B',
-        method: `GemLogin Auto-Browser (#${profile.id} - ${profile.name})`,
-        userId: user.id,
-        username: user.username,
-        keyCount: finalIds.keyCount,
-        cookie: finalCookie
-      };
-    } catch (err) {
-      return {
-        success: false,
-        userId: user.id,
-        username: user.username,
-        error: `Lỗi kết nối GemLogin API: ${err.message}`
-      };
-    } finally {
-      if (startedByUs) {
-        try {
-          await axios.get(`${GEMLOGIN_API_BASE}/api/profiles/close/${profile.id}`, { timeout: 10000 });
-        } catch (_) {}
-      }
-    }
+  return harvestCookieFromAptmBrowserAuto({
+    profile,
+    targetDomain,
+    countryCode: userCountry,
+    thread: null,
+    userId: user.id,
+    username: user.username,
+    autoStart
   });
 }
 
@@ -1414,7 +1567,8 @@ async function recoverUserCookie(userId, options = {}) {
  * Khôi phục Cookie hàng loạt cho danh sách người dùng ở tab Quản Lý Người Dùng
  */
 async function recoverBatchUsersCookies(options = {}) {
-  const { userIds = [], forceGemLogin = false } = options;
+  const { userIds = [] } = options;
+  const forceAptmBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
 
   const allUsers = await new Promise((resolve, reject) => {
     db.all(
@@ -1454,7 +1608,7 @@ async function recoverBatchUsersCookies(options = {}) {
   let failed = 0;
 
   for (const u of targets) {
-    const res = await recoverUserCookie(u.id, { forceGemLogin, autoStart: true });
+    const res = await recoverUserCookie(u.id, { forceAptmBrowser, autoStart: true });
     results.push(res);
     if (res.success) recovered++;
     else failed++;
@@ -1471,82 +1625,72 @@ async function recoverBatchUsersCookies(options = {}) {
 }
 
 /**
- * Tự động cài đặt & đồng bộ Extension cookie_shopee vào thư mục Global Extensions của GemLogin
- * (C:\Users\<user>\.gemlogin\extensions\cookie_shopee + extension.json)
- * để TẤT CẢ 100% các Profile GemLogin (cũ & mới) đều tự động nạp sẵn Extension khi mở!
+ * Copy thư mục an toàn bằng fs.copyFileSync (tránh lỗi crash fs.cpSync của Node 22 trên thư mục gốc ổ đĩa Windows)
  */
-function ensureGemLoginGlobalExtensionInstalled() {
+function copyDirRecursiveSync(srcDir, destDir) {
+  fs.mkdirSync(destDir, { recursive: true });
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
+  for (const ent of entries) {
+    const srcPath = path.join(srcDir, ent.name);
+    const destPath = path.join(destDir, ent.name);
+    if (ent.isDirectory()) {
+      copyDirRecursiveSync(srcPath, destPath);
+    } else if (ent.isFile()) {
+      fs.copyFileSync(srcPath, destPath);
+    }
+  }
+}
+
+/**
+ * Đồng bộ Extension cookie_shopee (TIGER 10) sang thư mục extension của APTMBrowser
+ * (E:\1 - ShardBrowser\cookie_shopee_Tiger10 và E:\cookie_shopee_Tiger10 nếu tồn tại)
+ * mà không thay đổi trạng thái bật/tắt (enabled_default) của APTMBrowser.
+ */
+function ensureAptmBrowserExtensionSynced() {
   try {
-    const userHome = process.env.USERPROFILE || process.env.HOME || 'C:\\Users\\thinc';
-    const gemExtRoot = path.join(userHome, '.gemlogin', 'extensions');
-    const extJsonPath = path.join(gemExtRoot, 'extension.json');
     const srcExtDir = path.resolve(__dirname, '../../cookie_shopee');
-    const destExtDir = path.join(gemExtRoot, 'cookie_shopee');
+    if (!fs.existsSync(srcExtDir)) return false;
 
-    if (!fs.existsSync(gemExtRoot) || !fs.existsSync(srcExtDir)) return false;
+    const targetDirs = [
+      path.join(APTM_BROWSER_DIR, 'cookie_shopee_Tiger10'),
+      'E:\\cookie_shopee_Tiger10'
+    ];
 
-    fs.cpSync(srcExtDir, destExtDir, { recursive: true, force: true });
-
-    let extList = [];
-    if (fs.existsSync(extJsonPath)) {
-      try {
-        extList = JSON.parse(fs.readFileSync(extJsonPath, 'utf8')) || [];
-      } catch (_) {
-        extList = [];
+    let syncedAny = false;
+    for (const destDir of targetDirs) {
+      if (fs.existsSync(destDir)) {
+        copyDirRecursiveSync(srcExtDir, destDir);
+        syncedAny = true;
       }
     }
-
-    const iconPath = path.join(srcExtDir, 'icons', 'icon48.png');
-    const iconB64 = fs.existsSync(iconPath)
-      ? 'data:image/png;base64,' + fs.readFileSync(iconPath).toString('base64')
-      : '';
-
-    const normalizedDestPath = `${userHome}\\.gemlogin/extensions/cookie_shopee`;
-    const filtered = extList.filter(x => {
-      if (!x) return false;
-      const p = String(x.path || '').toLowerCase();
-      const n = String(x.name || '').toLowerCase();
-      return (
-        x.id !== 'eblcdhecfebdnclnndkgaidgnggeefmp' &&
-        x.id !== 'jgdjcbnaodblmdfapldbhpkldnjcfpmf' &&
-        !p.includes('cookie_shopee') &&
-        !p.includes('cookie shopee') &&
-        !n.includes('shopee cookie')
-      );
-    });
-    filtered.push({
-      id: 'eblcdhecfebdnclnndkgaidgnggeefmp',
-      icon: iconB64,
-      name: 'Shopee Cookie - Multi Country (TIGER 10)',
-      path: normalizedDestPath,
-      description: 'Get & Manual-Sync cookies from Shopee URLs (TIGER 10 - 36448)',
-      disabled: true,
-      deletable: true
-    });
-
-    fs.writeFileSync(extJsonPath, JSON.stringify(filtered));
-    return true;
+    return syncedAny;
   } catch (err) {
-    console.error('[GemLogin-Ext] Lỗi đồng bộ global extension:', err.message);
+    console.error('[APTMBrowser-Ext] Lỗi đồng bộ extension:', err.message);
     return false;
   }
 }
 
-// Tự động đồng bộ Extension vào Global GemLogin ngay khi khởi động
-ensureGemLoginGlobalExtensionInstalled();
+// Tự động đồng bộ Extension cookie_shopee sang APTMBrowser ngay khi khởi động
+ensureAptmBrowserExtensionSynced();
 
 module.exports = {
   TIGER10_SPECS,
+  APTM_BROWSER_DIR,
   parseCookieToMap,
   serializeCookieMap,
   extractCookieIdentifiers,
   isCookieDeadError,
   silentRefreshCookie,
+  resolveAptmApiBase,
+  listAptmProfiles,
+  getRunningAptmSessions,
+  findAptmProfileForThread,
   syncCookieFromExtension,
   recoverThreadCookie,
   recoverAllDeadCookies,
   recoverUserCookie,
   recoverBatchUsersCookies,
   getAllThreadsWithUsers,
-  ensureGemLoginGlobalExtensionInstalled
+  ensureAptmBrowserExtensionSynced,
+  ensureGemLoginGlobalExtensionInstalled: ensureAptmBrowserExtensionSynced
 };

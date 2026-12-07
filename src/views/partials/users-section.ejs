@@ -14,9 +14,9 @@
             Luồng Hàng Loạt</button>
         <button class="btn btn-warning btn-sm text-white" onclick="assignRandomProxies()"><i
                 class="bi bi-shuffle me-1"></i>Chèn Proxy</button>
-        <button class="btn btn-dark btn-sm fw-semibold" onclick="recoverUsersCookiesFromGemLogin(this)"
-            title="Tự động làm mới hoặc mở GemLogin lấy lại Cookie cho các tài khoản đang chọn (hoặc các tài khoản lỗi Cookie)"><i
-                class="bi bi-key-fill text-warning me-1"></i>Lấy Cookie (GemLogin)</button>
+        <button class="btn btn-dark btn-sm fw-semibold" onclick="recoverUsersCookiesFromAptmBrowser(this)"
+            title="Tự động làm mới hoặc mở APTMBrowser lấy lại Cookie cho các tài khoản đang chọn (hoặc các tài khoản lỗi Cookie)"><i
+                class="bi bi-key-fill text-warning me-1"></i>Lấy Cookie (APTMBrowser)</button>
         <button class="btn btn-outline-danger btn-sm fw-semibold" id="btnCheckMcn" onclick="checkUsersMcn(this)"
             title="Kiểm tra ngày hết hạn MCN cho các tài khoản đang chọn (hoặc tất cả đang hiển thị)"><i
                 class="bi bi-calendar-check me-1"></i>Kiểm Tra MCN</button>
@@ -84,6 +84,7 @@
                 <th style="width:130px">Quốc gia</th>
                 <th style="width:130px">Hạn MCN</th>
                 <th style="width:200px">Lỗi</th>
+                <th style="width:165px">User Shopee</th>
                 <th style="width:100px" class="text-center">Kích hoạt</th>
                 <th style="width:120px">Thao tác</th>
             </tr>
@@ -101,7 +102,7 @@
                 }
                 const mcnTip = user.mcn_name ? ('MCN: ' + user.mcn_name) : (user.mcn_status === 'none' ? 'Không gắn MCN' : 'Bấm biểu tượng xoay để kiểm tra hạn MCN');
             %>
-                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
+                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
                     <td>
                         <div class="form-check form-switch mb-0">
                             <input type="checkbox" class="form-check-input user-checkbox" data-user-id="<%= user.id %>"
@@ -121,7 +122,7 @@
                                 style="font-size:0.72rem; background:#f8f9fa;">
                             <button class="btn btn-sm btn-outline-warning text-dark flex-shrink-0"
                                 onclick="recoverSingleUserCookie('<%= user.id %>', this)"
-                                title="Tự động làm mới / Lấy lại Cookie từ GemLogin cho <%= user.username %>">
+                                title="Tự động làm mới / Lấy lại Cookie từ APTMBrowser cho <%= user.username %>">
                                 <i class="bi bi-key-fill"></i>
                             </button>
                         </div>
@@ -191,6 +192,31 @@
                                 <span class="text-muted">-</span>
                                 <% } %>
                     </td>
+                    <td class="shopee-user-cell" id="userShopeeCell_<%= user.id %>">
+                        <% if (user.shopee_username) { %>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <button type="button" class="shopee-user-pill"
+                                    data-shopee-user="<%= user.shopee_username %>"
+                                    onclick="copyShopeeUsername(this.getAttribute('data-shopee-user'))"
+                                    title="Bấm để copy: <%= user.shopee_username %>">
+                                    <span class="shopee-user-text"><%= user.shopee_username %></span>
+                                    <i class="bi bi-clipboard ms-1 opacity-75"></i>
+                                </button>
+                                <button type="button" class="mcn-refresh-btn flex-shrink-0"
+                                    onclick="fetchShopeeUsername('<%= user.id %>', this)"
+                                    title="Lấy lại User Shopee &amp; copy">
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                </button>
+                            </div>
+                        <% } else { %>
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                style="font-size:0.72rem;"
+                                onclick="fetchShopeeUsername('<%= user.id %>', this)"
+                                title="Lấy username Shopee của tài khoản này và copy luôn">
+                                <i class="bi bi-person-badge me-1"></i>Lấy User
+                            </button>
+                        <% } %>
+                    </td>
                     <td class="text-center">
                         <div class="form-check form-switch d-flex justify-content-center mb-0">
                             <input type="checkbox" class="form-check-input user-active-switch"
@@ -201,7 +227,7 @@
                     </td>
                     <td class="text-nowrap">
                         <button class="btn btn-sm btn-warning text-dark" onclick="recoverSingleUserCookie('<%= user.id %>', this)"
-                            title="Lấy lại Cookie từ GemLogin cho <%= user.username %>">
+                            title="Lấy lại Cookie từ APTMBrowser cho <%= user.username %>">
                             <i class="bi bi-key-fill"></i>
                         </button>
                         <button class="btn btn-sm btn-outline-success" onclick="loginShopee('<%= user.id %>')"

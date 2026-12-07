@@ -481,6 +481,18 @@ router.post('/:id/check-mcn', async (req, res) => {
   }
 });
 
+// POST /:id/fetch-shopee-username (Lấy username Shopee thật từ API & lưu DB)
+router.post('/:id/fetch-shopee-username', async (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const data = await mcnService.fetchShopeeUsernameById(req.params.id);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Fetch Shopee username error:', err);
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
 // GET /video-cart-status (Tiến độ kiểm tra giỏ hàng / video gắn link các TK không Active)
 router.get('/video-cart-status', (req, res) => {
   try {
@@ -519,12 +531,12 @@ router.post('/activate-batch', async (req, res) => {
   }
 });
 
-// POST /:id/recover-cookie (Lớp 1 + Lớp 3 / Interactive cho từng tài khoản trong Quản Lý Người Dùng)
+// POST /:id/recover-cookie (Lớp 1 + Lớp 3 APTMBrowser / Interactive cho từng tài khoản trong Quản Lý Người Dùng)
 router.post('/:id/recover-cookie', async (req, res) => {
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverUserCookie(req.params.id, {
-      forceGemLogin: Boolean(req.body?.forceGemLogin),
+      forceAptmBrowser: Boolean(req.body?.forceAptmBrowser || req.body?.forceGemLogin),
       interactive: Boolean(req.body?.interactive),
       autoStart: req.body?.autoStart !== false
     });
@@ -535,13 +547,13 @@ router.post('/:id/recover-cookie', async (req, res) => {
   }
 });
 
-// POST /recover-cookies (Lớp 1 + Lớp 3 hàng loạt trong Quản Lý Người Dùng)
+// POST /recover-cookies (Lớp 1 + Lớp 3 APTMBrowser hàng loạt trong Quản Lý Người Dùng)
 router.post('/recover-cookies', async (req, res) => {
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverBatchUsersCookies({
       userIds: req.body?.userIds || [],
-      forceGemLogin: Boolean(req.body?.forceGemLogin)
+      forceAptmBrowser: Boolean(req.body?.forceAptmBrowser || req.body?.forceGemLogin)
     });
     res.json(result);
   } catch (err) {

@@ -75,22 +75,40 @@ function parseProxyHelper(thread) {
 }
 
 const initJobs = () => {
+  // Khôi phục mọi task kẹt trạng thái 'uploading' sau khi server restart về 'pending' để không bao giờ rớt video
+  db.run("UPDATE video_tasks SET status = 'pending' WHERE status = 'uploading'", [], (resetErr) => {
+    if (!resetErr) {
+      console.log('♻️ [cron] Đã reset các video_tasks đang uploading cũ về pending sau khi khởi động');
+    }
+  });
+
   // Bộ theo dõi các luồng đang thực thi song song
   const activeThreadIds = new Set();
   const consecutiveFailures = new Map(); // Theo dõi số lần lỗi liên tiếp của từng luồng
-  let maxConcurrent = 300; // Mở trần lên tới 500 luồng/máy PC cho Pha 1 (đẩy video lên CDN), Pha 2 đã có Cổng Điều Tiết Ký Số riêng
+  const captcha418Streak = new Map();    // Theo dõi chuỗi dính Captcha 418 liên tiếp để tự đổi proxy + nghỉ nguội trước khi tạm dừng
+  let maxConcurrent = 60; // Điều tiết theo số máy ký để tránh dồn hàng trăm request vào hàng đợi Gateway gây timeout
   let lastBatchLaunchAt = 0;
-  const BATCH_SIZE = 25;          // Mỗi lô gồm 25 luồng
+  const BATCH_SIZE = 15;          // Mỗi lô gồm 15 luồng
   const BATCH_INTERVAL_MS = 3000; // Mỗi lô cách nhau 3 giây để rải đều tải mạng & hàng đợi ký
 
-  // Cập nhật giới hạn số luồng upload động theo số điện thoại ký & số luồng đang chạy
-  const updateDynamicConcurrency = () => {
-    db.get("SELECT COUNT(*) as count FROM threads WHERE status = 'inprogress'", [], (err, row) => {
-      const phoneCount = Math.max(1, adbService.getSelectedCount());
-      const inProgressCount = (!err && row && row.count) ? row.count : 0;
-      const byPhone = phoneCount * 150;
-      maxConcurrent = Math.min(500, Math.max(200, byPhone, inProgressCount));
-    });
+  // Cập nhật giới hạn số luồng upload động theo chế độ ký & số điện thoại online
+  const updateDynamicConcurrency = async () => {
+    try {
+      const settings = await Config.getCreditSettings().catch(() => null);
+      if (settings && settings.sign_mode === 'phone') {
+        const activePhones = Math.max(
+          1,
+          adbService.getActiveLocalSignUrls().length || adbService.getSelectedCount()
+        );
+        // Mỗi máy ký phục vụ mượt 6 luồng đang ở Pha 1 (upload CDN) + chờ Pha 2 (ký số) -> 9 máy = 54, 10 máy = 60
+        maxConcurrent = Math.min(80, Math.max(30, activePhones * 6));
+        return;
+      }
+      db.get("SELECT COUNT(*) as count FROM threads WHERE status = 'inprogress'", [], (err, row) => {
+        const inProgressCount = (!err && row && row.count) ? row.count : 0;
+        maxConcurrent = Math.min(500, Math.max(200, inProgressCount));
+      });
+    } catch (_) {}
   };
 
   updateDynamicConcurrency();
@@ -202,18 +220,23 @@ const initJobs = () => {
             const proxyObj = parseProxyHelper(t);
 
             try {
-              // Xử lý upload video trực tiếp (kèm hard-timeout 6 phút để không bao giờ kẹt vĩnh viễn trong activeThreadIds)
+              // Xử lý upload video trực tiếp kèm AbortController + hard-timeout 8 phút (480s) để hủy sạch socket khi quá giờ, không để lại zombie trong Gateway
               let hardTimer = null;
+              const taskAbort = new AbortController();
               const result = await Promise.race([
                 processLocalVideoUpload(task.video_path, {
                   cookie: t.cookie,
                   proxy: proxyObj,
                   caption: task.caption,
                   products: task.products,
-                  country: t.country || 'vn'
+                  country: t.country || 'vn',
+                  signal: taskAbort.signal
                 }),
                 new Promise((_, rej) => {
-                  hardTimer = setTimeout(() => rej(new Error('Upload task hard Timeout (360s) — tự nhả luồng để thử lại')), 360000);
+                  hardTimer = setTimeout(() => {
+                    try { taskAbort.abort(); } catch (_) {}
+                    rej(new Error('Upload task hard Timeout (480s) — đã hủy & tự nhả luồng để thử lại'));
+                  }, 480000);
                 })
               ]).finally(() => {
                 if (hardTimer) clearTimeout(hardTimer);
@@ -221,6 +244,7 @@ const initJobs = () => {
 
               // Reset bộ đếm lỗi của luồng khi post thành công
               consecutiveFailures.delete(t.id);
+              captcha418Streak.delete(t.id);
 
               // Xóa lỗi cũ của luồng
               await new Promise((res, rej) =>
@@ -271,11 +295,11 @@ const initJobs = () => {
                 errMsg = errMsg.substring(0, 200);
               }
 
-              // KIỂM TRA LỖI COOKIE HẾT HẠN -> TỰ ĐỘNG KHÔI PHỤC QUA LỚP 1 (SILENT REFRESH) & LỚP 3 (GEMLOGIN)
+              // KIỂM TRA LỖI COOKIE HẾT HẠN -> TỰ ĐỘNG KHÔI PHỤC QUA LỚP 1 (SILENT REFRESH) & LỚP 3 (APTMBROWSER)
               if (cookieRecoveryService.isCookieDeadError(errMsg)) {
                 console.log(`🔑 [Auto-Cookie] Phát hiện luồng #${t.id} (${t.username}) lỗi Cookie (${errMsg}) -> Đang tự động khôi phục...`);
                 const recoveryRes = await cookieRecoveryService.recoverThreadCookie(t.id, {
-                  forceGemLogin: false,
+                  forceAptmBrowser: false,
                   autoStart: true
                 });
                 if (recoveryRes && recoveryRes.success) {
@@ -335,7 +359,30 @@ const initJobs = () => {
                 return;
               }
               if (isCaptchaErr) {
-                errMsg = 'Dính Captcha 418 (Phiên đăng nhập cũ) — Mở GemLogin đăng nhập lại Shopee rồi bấm 🔑 Lấy Cookie';
+                const streak = (captcha418Streak.get(t.id) || 0) + 1;
+                consecutiveFailures.delete(t.id);
+                if (streak <= 2) {
+                  captcha418Streak.set(t.id, streak);
+                  const newPx = await rotateThreadProxy(t.id, `Captcha 418 (lần ${streak}/2)`, t.proxy_host || '');
+                  const cooldownSec = (streak === 1 ? 90 : 140) + Math.floor(Math.random() * 45);
+                  const retryAt = Math.floor(Date.now() / 1000) + cooldownSec;
+                  errMsg = `Tạm né Captcha 418 (lần ${streak}/2)${newPx ? ' — đã đổi proxy' : ''}, tự thử lại sau ~${cooldownSec}s`;
+                  await Promise.all([
+                    VideoTask.updateStatus(task.id, 'pending', { error: null }),
+                    Log.create({
+                      username: t.username,
+                      status: 'error',
+                      error: errMsg,
+                      failed_function: uploadErr?.failedFunction || 'createPost'
+                    }),
+                    new Promise((res, rej) =>
+                      db.run("UPDATE threads SET error = ?, status = 'inprogress', next_run_at = ? WHERE id = ?", [errMsg, retryAt, t.id], err => err ? rej(err) : res())
+                    )
+                  ]);
+                  return;
+                }
+                captcha418Streak.delete(t.id);
+                errMsg = 'Dính Captcha 418 liên tiếp (3 lần) — thử đổi proxy/nghỉ thêm hoặc mở APTMBrowser kiểm tra';
                 await Promise.all([
                   VideoTask.updateStatus(task.id, 'pending', { error: null }),
                   Log.create({
@@ -391,7 +438,12 @@ const initJobs = () => {
               }
               const isPhoneGatewayErr =
                 errMsg.includes('PhoneSign Gateway') ||
+                errMsg.includes('hàng đợi') ||
                 errMsg.includes('300000ms') ||
+                errMsg.includes('265000ms') ||
+                errMsg.includes('hard Timeout') ||
+                errMsg.includes('HTTP 524') ||
+                errMsg.includes('HTTP 504') ||
                 (uploadErr?.failedFunction === 'createPost' && (errMsg.includes('HTTP 503') || errMsg.includes('HTTP 502')));
               const isProxyAuth407 = !isPhoneGatewayErr && errMsg.includes('407');
               const isHardProxyDead =
@@ -427,7 +479,9 @@ const initJobs = () => {
                 errMsg.includes('Timeout') ||
                 errMsg.includes('timeout');
 
-              const delayAfterError = autoChanged ? 8 : 20;
+              const delayAfterError = isPhoneGatewayErr
+                ? (25 + Math.floor(Math.random() * 30))
+                : (autoChanged ? 8 : 20);
               const nextRetryTime = Math.floor(Date.now() / 1000) + delayAfterError;
 
               await Promise.all([

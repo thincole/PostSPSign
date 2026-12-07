@@ -151,9 +151,15 @@ function setThreadPage(page) {
 }
 
 function loadThreads() {
-  // Do not re-render table if user is focused inside threadTable
+  // Chỉ tạm hoãn re-render khi đang nhập liệu (input text/number, textarea, select) trong bảng, không chặn khi focus ở nút bấm/checkbox
   const activeEl = document.activeElement;
-  if (activeEl && activeEl.closest('#threadTable')) {
+  const isEditingInline =
+    activeEl &&
+    activeEl.closest('#threadTable') &&
+    (activeEl.tagName === 'SELECT' ||
+      activeEl.tagName === 'TEXTAREA' ||
+      (activeEl.tagName === 'INPUT' && activeEl.type !== 'checkbox' && activeEl.type !== 'radio'));
+  if (isEditingInline) {
     return;
   }
 
@@ -248,13 +254,14 @@ function renderThreadTable() {
 
       const statusMap = {
         stop: { badge: 'bg-secondary', icon: 'bi-stop-circle', label: 'Dừng' },
+        paused: { badge: 'bg-warning text-dark', icon: 'bi-pause-circle', label: 'Tạm dừng' },
         done: { badge: 'bg-success', icon: 'bi-check-circle', label: 'Xong' },
         error: { badge: 'bg-danger', icon: 'bi-x-circle', label: 'Lỗi' },
         inprogress: { badge: 'bg-primary', icon: 'bi-play-circle', label: 'Đang chạy' },
       };
       const st = statusMap[thread.status] || { badge: 'bg-secondary', icon: '', label: thread.status };
       const isChecked = selectedThreadIds.includes(thread.id.toString()) ? 'checked' : '';
-      const isStopped = ['stop', 'done', 'error'].includes(thread.status);
+      const isStopped = ['stop', 'paused', 'done', 'error'].includes(thread.status);
       const cookiePreview = thread.cookie ? thread.cookie.substring(0, 25) + '...' : '-';
 
       return `
@@ -290,7 +297,7 @@ function renderThreadTable() {
                   <button class="btn btn-sm p-0 text-primary" onclick="editThreadUserCookieForm(${thread.user_id}, '${thread.username}')" title="Sửa cookie thủ công">
                     <i class="bi bi-pencil-square" style="font-size:0.7rem"></i>
                   </button>
-                  <button class="btn btn-sm btn-outline-warning text-dark py-0 px-1" onclick="recoverSingleThreadCookie(${thread.id}, this)" title="Tự động làm mới / Lấy lại Cookie từ GemLogin cho luồng ${thread.username}" style="font-size:0.65rem; height:18px; display:inline-flex; align-items:center;">
+                  <button class="btn btn-sm btn-outline-warning text-dark py-0 px-1" onclick="recoverSingleThreadCookie(${thread.id}, this)" title="Tự động làm mới / Lấy lại Cookie từ APTMBrowser cho luồng ${thread.username}" style="font-size:0.65rem; height:18px; display:inline-flex; align-items:center;">
                     <i class="bi bi-key-fill" style="font-size:0.7rem"></i>
                   </button>
                 </div>
@@ -698,9 +705,11 @@ function toggleThreadStatus(id) {
     .then((data) => {
       if (data.success) {
         showToast('Trạng thái luồng được cập nhật thành công', 'success');
-        // Update memory cache
+        // Update memory cache & nạp lại bảng để hiện ngay countdown + số liệu mới
         const t = _cachedThreads.find(x => x.id === id);
         if (t) t.status = data.status;
+        if (btn && typeof btn.blur === 'function') btn.blur();
+        loadThreads();
       } else {
         showToast(data.error || 'Lỗi cập nhật', 'error');
         loadThreads();
@@ -1496,7 +1505,7 @@ async function startCountryImport() {
   
   rows.forEach(row => {
     let country = row.getAttribute('data-country');
-    if (country === 'custom') {
+    if (country && country.startsWith('custom')) {
       const customInput = row.querySelector('.custom-country-code-input');
       country = customInput?.value?.trim()?.toLowerCase() || '';
     }
@@ -1504,6 +1513,7 @@ async function startCountryImport() {
     const driveLink = row.querySelector('.sheet-link-input')?.value?.trim();
     const maxVideosPerAccount = row.querySelector('.max-videos-input')?.value?.trim() || '0';
     const sheetName = row.querySelector('.sheet-name-input')?.value?.trim() || '';
+    const isAigc = row.querySelector('.aigc-switch') ? row.querySelector('.aigc-switch').checked : true;
     
     if (videoFolder && driveLink && country) {
       activeImports.push({
@@ -1512,6 +1522,7 @@ async function startCountryImport() {
         driveLink,
         maxVideosPerAccount,
         sheetName,
+        isAigc,
         rowElement: row
       });
     }
@@ -1551,6 +1562,7 @@ async function startCountryImport() {
     formData.append('country', imp.country);
     formData.append('autoStart', autoStart);
     formData.append('maxVideosPerAccount', imp.maxVideosPerAccount);
+    formData.append('isAigc', imp.isAigc);
     if (imp.sheetName) {
       formData.append('sheetName', imp.sheetName);
     }
@@ -1619,7 +1631,7 @@ function saveCurrentImportConfig() {
   const autoStart = document.getElementById('countryImportAutoStart')?.checked ?? true;
   const deleteOnSuccess = document.getElementById('countryImportDeleteOnSuccess')?.checked ?? true;
 
-  const customCountryCode = document.querySelector('.custom-country-code-input')?.value?.trim() || '';
+  const customCountryCode = document.querySelector('.country-import-row[data-country="custom"] .custom-country-code-input')?.value?.trim() || '';
 
   const config = {
     customCountryCode,
@@ -1640,13 +1652,15 @@ function saveCurrentImportConfig() {
     const sheetName = row.querySelector('.sheet-name-input')?.value || '';
     const maxVideosPerAccount = row.querySelector('.max-videos-input')?.value || '';
     const isAigc = row.querySelector('.aigc-switch') ? row.querySelector('.aigc-switch').checked : true;
+    const customCodeInput = row.querySelector('.custom-country-code-input');
 
     config.countries[country] = {
       videoFolder,
       driveLink,
       sheetName,
       maxVideosPerAccount,
-      isAigc
+      isAigc,
+      ...(customCodeInput ? { customCode: customCodeInput.value.trim() } : {})
     };
   });
 
@@ -1687,9 +1701,9 @@ function loadImportConfig(force = false) {
           if (deleteOnSuccess && cfg.general.deleteOnSuccess !== undefined) deleteOnSuccess.checked = !!cfg.general.deleteOnSuccess;
         }
 
-        // Populate custom country code
+        // Populate custom country code (legacy key for first custom row)
         if (cfg.customCountryCode !== undefined) {
-          const customInput = document.querySelector('.custom-country-code-input');
+          const customInput = document.querySelector('.country-import-row[data-country="custom"] .custom-country-code-input');
           if (customInput && document.activeElement !== customInput) customInput.value = cfg.customCountryCode;
         }
 
@@ -1705,7 +1719,9 @@ function loadImportConfig(force = false) {
               const sheetNameInput = row.querySelector('.sheet-name-input');
               const maxInput = row.querySelector('.max-videos-input');
               const aigcSwitch = row.querySelector('.aigc-switch');
+              const customCodeInput = row.querySelector('.custom-country-code-input');
               
+              if (customCodeInput && countryCfg.customCode !== undefined && document.activeElement !== customCodeInput) customCodeInput.value = countryCfg.customCode;
               if (folderInput && countryCfg.videoFolder !== undefined && document.activeElement !== folderInput) folderInput.value = countryCfg.videoFolder;
               if (linkInput && countryCfg.driveLink !== undefined && document.activeElement !== linkInput) linkInput.value = countryCfg.driveLink;
               if (sheetNameInput && countryCfg.sheetName !== undefined && document.activeElement !== sheetNameInput) sheetNameInput.value = countryCfg.sheetName;
@@ -1835,7 +1851,7 @@ function startSingleCountryImportCustom(btn) {
   startSingleCountryImport(country, btn);
 }
 
-// === Nút Chìa Khóa (🔑): Bấm lần 1 bật GemLogin Profile lên để thao tác bằng tay -> Bấm lần 2 (hoặc đóng trình duyệt) tự lưu Cookie ===
+// === Nút Chìa Khóa (🔑): Bấm lần 1 bật APTMBrowser Profile lên để thao tác bằng tay -> Bấm lần 2 (hoặc đóng trình duyệt) tự lưu Cookie ===
 async function recoverSingleThreadCookie(threadId, btn) {
   const originalHtml = btn ? btn.innerHTML : '<i class="bi bi-key-fill"></i>';
   if (btn) {
@@ -1868,7 +1884,7 @@ async function recoverSingleThreadCookie(threadId, btn) {
       showToast(`❌ [${data.username || '#' + threadId}] ${data.error || 'Không thể mở/lấy Cookie'}`, 'error');
     }
   } catch (err) {
-    showToast(`❌ Lỗi kết nối khi thao tác GemLogin cho luồng #${threadId}`, 'error');
+    showToast(`❌ Lỗi kết nối khi thao tác APTMBrowser cho luồng #${threadId}`, 'error');
   }
   if (btn) {
     btn.disabled = false;
@@ -1890,7 +1906,7 @@ async function recoverDeadCookies(btn) {
   if (selectedIds.length > 0) {
     showToast(`🔑 Đang khôi phục Cookie cho ${selectedIds.length} luồng đã chọn...`, 'info');
   } else {
-    showToast('🔑 Đang quét và khôi phục toàn bộ luồng bị lỗi Cookie qua Silent Refresh & GemLogin...', 'info');
+    showToast('🔑 Đang quét và khôi phục toàn bộ luồng bị lỗi Cookie qua Silent Refresh & APTMBrowser...', 'info');
   }
 
   try {
@@ -1899,7 +1915,7 @@ async function recoverDeadCookies(btn) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         threadIds: selectedIds,
-        forceGemLogin: false
+        forceAptmBrowser: false
       })
     });
     const data = await res.json();

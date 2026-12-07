@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <long name="userIdLong" value="13883211599" />
+    <string name="country"></string>
+    <boolean name="isSeller" value="false" />
+    <boolean name="isToBAccount" value="false" />
+    <string name="lineId"></string>
+    <string name="avatar">ph-11134226-7ras9-m2vkc5n8xm9ec2</string>
+    <string name="spcTIV"></string>
+    <string name="token">EDvilDngkwRIaL8EWRX2g5/9hGSUOWFx81xvShTOipcXTXqJ07emHRAT5dLycpOp1G29xvBEEbI4s/c=</string>
+    <boolean name="lineLogin" value="false" />
+    <string name="password">********************************</string>
+    <long name="shopIdLong" value="1917256482" />
+    <string name="vCodeToken">EDvilDngkwRIaL8EWRX2g5/9hGSUOWFx81xvShTOipcXTXqJ07emHRAT5dLycpOp1G29xvBEEbI4s/c=</string>
+    <boolean name="fbLogin" value="false" />
+    <string name="phone"></string>
+    <string name="fbId">122105846594455297</string>
+    <string name="spcTID"></string>
+    <string name="email">brucewaltonz970@outlook.com</string>
+    <string name="username">jamesotto320</string>
+</map>

@@ -1,0 +1,48 @@
+{
+  "customCountryCode": "MY",
+  "countries": {
+    "vn": {
+      "videoFolder": "Y:\\VN",
+      "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
+      "sheetName": "VN",
+      "maxVideosPerAccount": "40",
+      "isAigc": true
+    },
+    "ph": {
+      "videoFolder": "F:/Video AI/PH/MuseAI",
+      "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
+      "sheetName": "PH",
+      "maxVideosPerAccount": "20",
+      "isAigc": true
+    },
+    "id": {
+      "videoFolder": "",
+      "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
+      "sheetName": "ID",
+      "maxVideosPerAccount": "0",
+      "isAigc": true
+    },
+    "custom": {
+      "videoFolder": "D:\\MY",
+      "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
+      "sheetName": "MY",
+      "maxVideosPerAccount": "20",
+      "isAigc": true,
+      "customCode": "MY"
+    },
+    "custom2": {
+      "videoFolder": "F:/Video AI/PH/Veo3go",
+      "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
+      "sheetName": "PHmoi",
+      "maxVideosPerAccount": "30",
+      "isAigc": true,
+      "customCode": "PH"
+    }
+  },
+  "general": {
+    "delayMin": "140",
+    "delayMax": "195",
+    "autoStart": true,
+    "deleteOnSuccess": true
+  }
+}

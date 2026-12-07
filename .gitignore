@@ -33,3 +33,10 @@ deob_error.log
 deob_routes.js
 deobbed_video_routes.js
 not cookie PH 2806.txt
+
+# Local-only isolated PhoneSign ADB daemon keys & port
+bin/phonesign-adb/home/
+bin/phonesign-adb/port.txt
+bin/phonesign-adb/*.log
+bin/phonesign-adb/*.old
+bin/phonesign-adb/PhoneSignUsbGuard.xml

@@ -36,7 +36,9 @@ function parseWeightEnv(val, fallback) {
   const n = parseFloat(val);
   return Number.isFinite(n) && n >= 0.5 ? n : fallback;
 }
-const MAX_QUEUE_WAIT_MS = parseInt(process.env.GATEWAY_MAX_QUEUE_WAIT_MS || '300000', 10) || 300000;
+const MAX_QUEUE_WAIT_MS = parseInt(process.env.GATEWAY_MAX_QUEUE_WAIT_MS || '240000', 10) || 240000;
+const CF_MAX_QUEUE_WAIT_MS = Math.min(85000, Math.max(15000, parseInt(process.env.GATEWAY_CF_MAX_QUEUE_WAIT_MS || '75000', 10) || 75000));
+const GATEWAY_LOCAL_PORT = parseInt(process.env.GATEWAY_LOCAL_PORT || '18080', 10) || 18080;
 const MAX_QUEUE_TOTAL = parseInt(process.env.GATEWAY_MAX_QUEUE_TOTAL || '600', 10) || 600;
 const HAS_CUSTOM_SAMSUNG_WEIGHT = Boolean(process.env.GATEWAY_SAMSUNG_WEIGHT);
 const SAMSUNG_SLOT_WEIGHT = parseWeightEnv(process.env.GATEWAY_SAMSUNG_WEIGHT, 1.3);
@@ -47,9 +49,22 @@ const TIGER_SLOT_WEIGHT = parseWeightEnv(process.env.GATEWAY_TIGER_WEIGHT, 1.0);
 const PRIMARY_GRACE_MS = Math.max(0, parseInt(process.env.GATEWAY_PRIMARY_GRACE_MS || '3000', 10) || 3000);
 const STRICT_NO_BORROW = process.env.GATEWAY_STRICT_NO_BORROW === '1';
 const GROUP_OFFLINE_BORROW_MS = Math.max(0, parseInt(process.env.GATEWAY_GROUP_OFFLINE_BORROW_MS || '15000', 10) || 15000);
+const OVERLOAD_BORROW_WAIT_MS = Math.max(10000, parseInt(process.env.GATEWAY_OVERLOAD_BORROW_WAIT_MS || '30000', 10) || 30000);
 const groupOfflineSince = new Map(); // group -> first timestamp when 0 online urls in group
-const DEAD_PHONE_COOLDOWN_MS = Math.max(5000, parseInt(process.env.GATEWAY_DEAD_PHONE_COOLDOWN_MS || '15000', 10) || 15000);
+const DEAD_PHONE_COOLDOWN_MS = Math.max(3000, parseInt(process.env.GATEWAY_DEAD_PHONE_COOLDOWN_MS || '5000', 10) || 5000);
 const deadPhoneUntil = new Map(); // localUrl -> timestamp until quarantined after conn lost
+
+function isPhoneBusy(url) {
+  return Boolean(url && busyPhoneUrls.has(url));
+}
+
+function isPhoneBusyBySerial(serial) {
+  if (!serial) return false;
+  for (const u of busyPhoneUrls) {
+    if (adbService.getSerialForUrl(u) === serial) return true;
+  }
+  return false;
+}
 
 function isConnLostErr(err) {
   const code = String(err?.code || '');
@@ -84,7 +99,7 @@ function markPhoneHealthy(url) {
     deadPhoneUntil.delete(url);
   }
 }
-const CAPTCHA_418_WINDOW_MS = Math.max(10000, parseInt(process.env.GATEWAY_418_WINDOW_MS || '180000', 10) || 180000);
+const CAPTCHA_418_WINDOW_MS = Math.max(10000, parseInt(process.env.GATEWAY_418_WINDOW_MS || '90000', 10) || 90000);
 const CAPTCHA_418_SKIP_RETRY_AT = 2;
 const CAPTCHA_418_FASTFAIL_AT = 3;
 
@@ -179,9 +194,20 @@ function record418Hit(userId) {
   return nextCount;
 }
 
+function isCloudflareRequest(req) {
+  return Boolean(req?.headers?.['cf-ray'] || req?.headers?.['cf-connecting-ip']);
+}
+
 function getClientKey(req) {
-  const raw = String(req?.ip || req?.socket?.remoteAddress || req?.connection?.remoteAddress || 'unknown').trim();
+  const cfIp = String(req?.headers?.['cf-connecting-ip'] || '').trim();
+  const xffRaw = String(req?.headers?.['x-forwarded-for'] || '').trim();
+  const xffFirst = xffRaw ? xffRaw.split(',')[0].trim() : '';
+  const raw = cfIp || xffFirst || String(req?.ip || req?.socket?.remoteAddress || req?.connection?.remoteAddress || 'unknown').trim();
   const ip = raw.startsWith('::ffff:') ? raw.slice(7) : raw;
+  const clientId = String(req?.headers?.['x-client-id'] || '').trim().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 48);
+  if (clientId) {
+    return clientId;
+  }
   if (ip === '127.0.0.1' || ip === '::1') return 'local';
   return ip || 'unknown';
 }
@@ -605,17 +631,34 @@ function getCandidateUrlsForUser(userId = null, waitMs = 0) {
     return [primaryUrl];
   }
 
-  // Tầng 2: nếu primary bận > PRIMARY_GRACE_MS hoặc tạm rớt USB -> chỉ fallback trong CÙNG nhóm dòng máy
+  // Tầng 2: nếu primary bận > PRIMARY_GRACE_MS hoặc tạm rớt USB -> ưu tiên fallback trong CÙNG nhóm dòng máy
   const ordered = [];
   if (primaryUrl) ordered.push(primaryUrl);
   if (backupUrl && !ordered.includes(backupUrl)) ordered.push(backupUrl);
-  // Chỉ mở sang các máy khác cùng nhóm nếu cả primary lẫn backup đều đang offline
-  if (!primaryUrl && !backupUrl) {
+  // Chỉ mở sang các máy khác cùng nhóm nếu cả primary lẫn backup đều đang offline hoặc đã chờ > 10s
+  if ((!primaryUrl && !backupUrl) || waitMs >= 10000) {
     for (const u of sameGroupOnline) {
       if (!ordered.includes(u)) ordered.push(u);
     }
   }
   if (ordered.length > 0) {
+    // Tầng 2.5 (Chống nghẽn cục bộ khi rớt máy hoặc dồn 2 PC): nếu request đã chờ >= OVERLOAD_BORROW_WAIT_MS (45s)
+    // mà tất cả máy cùng nhóm vẫn bận -> cho phép mượn tạm máy ĐANG RẢNH khác (ưu tiên cùng SDK/OS, KHÔNG ghi đè stickyUserMap)
+    if (!STRICT_NO_BORROW && waitMs >= OVERLOAD_BORROW_WAIT_MS) {
+      const refUrl = primaryUrl || backupUrl || sameGroupOnline[0];
+      const refSdk = refUrl ? String(adbService.getProfileForUrl(refUrl)?.sdkInt || '') : '';
+      const sameSdkOthers = [];
+      const diffSdkOthers = [];
+      for (const u of urls) {
+        if (ordered.includes(u)) continue;
+        const uSdk = String(adbService.getProfileForUrl(u)?.sdkInt || '');
+        if (refSdk && uSdk === refSdk) sameSdkOthers.push(u);
+        else diffSdkOthers.push(u);
+      }
+      const rot = hashUserId(userId);
+      const rotateList = (arr) => arr.length <= 1 ? arr : [...arr.slice(rot % arr.length), ...arr.slice(0, rot % arr.length)];
+      return [...ordered, ...rotateList(sameSdkOthers), ...rotateList(diffSdkOthers)];
+    }
     return ordered;
   }
 
@@ -691,6 +734,7 @@ function pruneDeadWaitQueueItems() {
       droppedTimeoutCount++;
       const err = new Error(`PhoneSign Gateway hàng đợi quá tải (chờ quá ${Math.round(item.maxWaitMs / 1000)}s)`);
       err.statusCode = 503;
+      err.retryableQueueWait = true;
       item.abortWith(err);
     }
   }
@@ -708,7 +752,8 @@ function drainWaitQueue() {
     let bestIdx = -1;
     let bestUrl = null;
     let bestLastServed = Infinity;
-    let bestEnqueuedAt = Infinity;
+    let bestPriorityAt = Infinity;
+    const now = Date.now();
     for (let i = 0; i < waitQueue.length; i++) {
       const item = waitQueue[i];
       if (item.cancelled || (typeof item.isAborted === 'function' && item.isAborted())) {
@@ -718,18 +763,19 @@ function drainWaitQueue() {
         item.abortWith(new Error('CLIENT_DISCONNECTED'));
         continue;
       }
-      const waitMs = Math.max(0, Date.now() - item.enqueuedAt);
+      const priorityAt = item.priorityAt || item.enqueuedAt;
+      const waitMs = Math.max(0, now - priorityAt);
       const idleUrl = pickIdlePhoneUrlForUser(item.userId, waitMs);
       if (!idleUrl) continue;
       const clientLast = clientLastServedTick.get(item.clientKey) || 0;
       if (
         clientLast < bestLastServed ||
-        (clientLast === bestLastServed && item.enqueuedAt < bestEnqueuedAt)
+        (clientLast === bestLastServed && priorityAt < bestPriorityAt)
       ) {
         bestIdx = i;
         bestUrl = idleUrl;
         bestLastServed = clientLast;
-        bestEnqueuedAt = item.enqueuedAt;
+        bestPriorityAt = priorityAt;
       }
     }
     if (bestIdx === -1 || !bestUrl) break;
@@ -746,6 +792,10 @@ function enqueuePhoneTask(taskFn, userId = null, opts = {}) {
   const res = opts.res || null;
   const clientKey = opts.clientKey || 'unknown';
   const maxWaitMs = Number.isFinite(opts.maxWaitMs) ? opts.maxWaitMs : MAX_QUEUE_WAIT_MS;
+  const nowEnq = Date.now();
+  const priorityAt = (Number.isFinite(opts.priorityAt) && opts.priorityAt > 0 && opts.priorityAt <= nowEnq)
+    ? Math.max(nowEnq - MAX_QUEUE_WAIT_MS, opts.priorityAt)
+    : nowEnq;
   let clientClosed = false;
   const isAborted = () => clientClosed || !!(res && (res.destroyed || (res.closed && !res.writableEnded)));
 
@@ -827,7 +877,7 @@ function enqueuePhoneTask(taskFn, userId = null, opts = {}) {
       return;
     }
 
-    const idleUrl = pickIdlePhoneUrlForUser(userId);
+    const idleUrl = pickIdlePhoneUrlForUser(userId, Math.max(0, nowEnq - priorityAt));
     if (idleUrl) {
       markClientServed(clientKey);
       runWithUrl(idleUrl);
@@ -836,6 +886,7 @@ function enqueuePhoneTask(taskFn, userId = null, opts = {}) {
       if (waitQueue.length >= MAX_QUEUE_TOTAL) {
         const err = new Error(`PhoneSign Gateway hàng đợi đã đầy (${waitQueue.length}/${MAX_QUEUE_TOTAL})`);
         err.statusCode = 503;
+        err.retryableQueueWait = true;
         safeReject(err);
         return;
       }
@@ -843,6 +894,7 @@ function enqueuePhoneTask(taskFn, userId = null, opts = {}) {
         userId,
         clientKey,
         enqueuedAt: Date.now(),
+        priorityAt,
         maxWaitMs,
         cancelled: false,
         started: false,
@@ -1284,15 +1336,21 @@ async function handleCreatePost(req, res) {
       return postRes.data;
     };
 
+    const queueMaxWaitMs = isCloudflareRequest(req)
+      ? Math.min(MAX_QUEUE_WAIT_MS, CF_MAX_QUEUE_WAIT_MS)
+      : MAX_QUEUE_WAIT_MS;
+    const rawFirstAt = parseInt(String(req?.headers?.['x-queue-first-at'] || ''), 10);
+    const priorityAt = Number.isFinite(rawFirstAt) && rawFirstAt > 0 ? rawFirstAt : Date.now();
+
     let result;
     try {
-      result = await enqueuePhoneTask(runCreatePostOnPhone, userId, { res, clientKey });
+      result = await enqueuePhoneTask(runCreatePostOnPhone, userId, { res, clientKey, maxWaitMs: queueMaxWaitMs, priorityAt });
     } catch (firstErr) {
       if (!isConnLostErr(firstErr) || res.writableEnded || res.destroyed) {
         throw firstErr;
       }
       // Máy ghim vừa mất kết nối & đã bị cách ly -> thử lại ngay 1 lần trên máy dự phòng cùng nhóm đang sống
-      result = await enqueuePhoneTask(runCreatePostOnPhone, userId, { res, clientKey });
+      result = await enqueuePhoneTask(runCreatePostOnPhone, userId, { res, clientKey, maxWaitMs: queueMaxWaitMs, priorityAt });
     }
 
     if (res.writableEnded || res.destroyed) return;
@@ -1332,7 +1390,12 @@ async function handleCreatePost(req, res) {
       return;
     }
     const statusCode = err?.statusCode || 502;
-    return res.status(statusCode).json({ code: 1, error: err.message, msg: err.message });
+    return res.status(statusCode).json({
+      code: 1,
+      error: err.message,
+      msg: err.message,
+      ...(err?.retryableQueueWait ? { retryable_queue_wait: true } : {})
+    });
   }
 }
 
@@ -1463,11 +1526,23 @@ function handleGatewayHealth(_req, res) {
 
 function createGatewayRouter() {
   const router = express.Router();
+  router.get('/health', handleGatewayHealth);
+
+  if (process.env.GATEWAY_REQUIRE_API_KEY === '1') {
+    const expectedKey = String(process.env.GATEWAY_API_KEY || 'ThinAPTM').trim();
+    router.use((req, res, next) => {
+      const provided = String(req.headers['x-api-key'] || req.body?.key || req.query?.key || '').trim();
+      if (!provided || provided !== expectedKey) {
+        return res.status(401).json({ code: 401, error: 'Unauthorized: missing or invalid X-API-Key' });
+      }
+      return next();
+    });
+  }
+
   router.get('/debug_info', handleDebugInfo);
   router.post('/debug_info', handleDebugInfo);
   router.get('/routing_stats', handleRoutingStats);
   router.post('/rebalance_sticky', handleRebalanceSticky);
-  router.get('/health', handleGatewayHealth);
   router.post('/generate_token', handleGenerateToken);
   router.get('/generate_token', handleGenerateToken);
   router.get('/generate_token/status', handleGenerateTokenStatus);
@@ -1492,6 +1567,7 @@ function getExternalIPv4Addresses() {
 
 function startGatewayListeners(port = 8080) {
   const app = express();
+  app.set('trust proxy', true);
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -1499,24 +1575,33 @@ function startGatewayListeners(port = 8080) {
   app.use('/api', gwRouter);
   app.use('/', gwRouter);
 
+  const bindServer = (host, listenPort, label) => {
+    const key = `${host}:${listenPort}`;
+    if (boundServers.has(key)) return;
+    try {
+      const srv = http.createServer(app);
+      srv.timeout = 600000;
+      srv.keepAliveTimeout = 65000;
+      srv.requestTimeout = 600000;
+      srv.headersTimeout = 605000;
+      srv.on('error', () => {
+        boundServers.delete(key);
+      });
+      srv.listen(listenPort, host, () => {
+        console.log(`🌐 [PhoneSign Gateway] Đã mở cổng ${label}: http://${host}:${listenPort}`);
+      });
+      boundServers.set(key, srv);
+    } catch (_) {}
+  };
+
   const syncListeners = () => {
+    // Dedicated loopback listener for Cloudflare Tunnel (avoids ADB forward 127.0.0.1:8080 and works without Tailscale)
+    if (GATEWAY_LOCAL_PORT && GATEWAY_LOCAL_PORT !== port) {
+      bindServer('127.0.0.1', GATEWAY_LOCAL_PORT, 'Cloudflare Tunnel loopback');
+    }
     const externalIps = getExternalIPv4Addresses();
     for (const { name, address } of externalIps) {
-      if (boundServers.has(address)) continue;
-      try {
-        const srv = http.createServer(app);
-        srv.timeout = 600000;
-        srv.keepAliveTimeout = 65000;
-        srv.requestTimeout = 600000;
-        srv.headersTimeout = 605000;
-        srv.on('error', () => {
-          boundServers.delete(address);
-        });
-        srv.listen(port, address, () => {
-          console.log(`🌐 [PhoneSign Gateway] Đã mở cổng nội bộ/Tailscale: http://${address}:${port} (${name})`);
-        });
-        boundServers.set(address, srv);
-      } catch (_) {}
+      bindServer(address, port, `nội bộ/LAN (${name})`);
     }
   };
 
@@ -1531,6 +1616,8 @@ module.exports = {
   rebalanceStickyRouting,
   flushStickyRoutingSync,
   markPhoneHealthy,
+  isPhoneBusy,
+  isPhoneBusyBySerial,
   _internal: {
     getCandidateUrlsForUser,
     pickIdlePhoneUrlForUser,

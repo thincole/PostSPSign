@@ -226,7 +226,7 @@ router.delete('/completed', async (req, res) => {
   }
 });
 
-// Helper bật CORS cho phép Extension cookie_shopee gọi từ bất kỳ tab/popup nào trong GemLogin
+// Helper bật CORS cho phép Extension cookie_shopee gọi từ bất kỳ tab/popup nào trong APTMBrowser
 function setExtensionCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
@@ -292,12 +292,12 @@ router.post('/cookie-sync', async (req, res) => {
   }
 });
 
-// LỚP 1 + LỚP 3: Khôi phục Cookie cho 1 luồng (Silent Refresh -> GemLogin SQLite -> GemLogin Auto-Browser CDP / Interactive)
+// LỚP 1 + LỚP 3: Khôi phục Cookie cho 1 luồng (Silent Refresh -> APTMBrowser Auto-Browser CDP / Interactive)
 router.post('/:id/recover-cookie', async (req, res) => {
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverThreadCookie(req.params.id, {
-      forceGemLogin: Boolean(req.body?.forceGemLogin),
+      forceAptmBrowser: Boolean(req.body?.forceAptmBrowser || req.body?.forceGemLogin),
       interactive: Boolean(req.body?.interactive),
       autoStart: req.body?.autoStart !== false
     });
@@ -314,7 +314,7 @@ router.post('/recover-dead-cookies', async (req, res) => {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverAllDeadCookies({
       threadIds: req.body?.threadIds || [],
-      forceGemLogin: Boolean(req.body?.forceGemLogin)
+      forceAptmBrowser: Boolean(req.body?.forceAptmBrowser || req.body?.forceGemLogin)
     });
     res.json(result);
   } catch (error) {

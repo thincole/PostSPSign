@@ -111,7 +111,7 @@ router.get('/credit', async (req, res) => {
       sign_mode: settings.sign_mode || 'phone',
       credit_url: settings.raw_credit_url || settings.credit_url,
       credit_key: settings.raw_credit_key || settings.credit_key,
-      phone_sign_url: settings.phone_sign_url || 'http://100.79.170.67:8080',
+      phone_sign_url: settings.phone_sign_url || 'https://sign.aptm.io.vn',
       phone_sign_key: settings.phone_sign_key || 'ThinAPTM'
     });
   } catch (err) {
@@ -133,7 +133,7 @@ router.post('/credit', async (req, res) => {
       credit_url || '',
       credit_key || '',
       sign_mode,
-      phone_sign_url || 'http://100.79.170.67:8080',
+      phone_sign_url || 'https://sign.aptm.io.vn',
       phone_sign_key || 'ThinAPTM'
     );
     res.json({ success: true, message: 'Lưu cài đặt ký số thành công' });
@@ -146,7 +146,7 @@ router.post('/credit', async (req, res) => {
 router.post('/phone-sign-check', async (req, res) => {
   try {
     const { phone_sign_url, phone_sign_key } = req.body;
-    const baseUrl = (phone_sign_url || 'http://100.79.170.67:8080').trim().replace(/\/+$/, '');
+    const baseUrl = (phone_sign_url || 'https://sign.aptm.io.vn').trim().replace(/\/+$/, '');
     const ensureRes = await adbService.ensurePhoneSignReady(baseUrl);
     const testUrl = 'https://sv.shopee.vn/api/v2/biz/post/precheck';
     const targetUrl = `${baseUrl}/api/sign`;
@@ -161,8 +161,8 @@ router.post('/phone-sign-check', async (req, res) => {
         'Content-Type': 'application/json',
         'X-API-Key': phone_sign_key || 'ThinAPTM'
       },
-      httpAgent: adbService.getNoKeepAliveAgent(),
-      timeout: 8000
+      ...adbService.getAxiosGatewayAgents(targetUrl),
+      timeout: 12000
     });
     const latency = Date.now() - startTime;
     const sigData = response.data?.data || {};
@@ -200,7 +200,7 @@ router.get('/adb/devices', async (req, res) => {
         const settings = await Config.getCreditSettings();
         const remoteUrl = (settings?.phone_sign_url || '').trim();
         if (remoteUrl && !remoteUrl.includes('127.0.0.1') && !remoteUrl.includes('localhost')) {
-          const dbg = await adbService._queryDebugInfo(remoteUrl, 2500);
+          const dbg = await adbService._queryDebugInfo(remoteUrl, 4000);
           if (dbg && dbg.sdk_loaded) {
             const remoteSerial = `GATEWAY-${dbg.android_id || 'TIGER10'}`;
             devices.push({

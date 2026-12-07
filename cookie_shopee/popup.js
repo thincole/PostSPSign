@@ -165,7 +165,7 @@ async function loadMlsThreadsDropdown(selectedThreadId = null, keepStatus = fals
     const res = await fetch(`${MLS_SERVER_URL}/api/threads/cookie-targets`);
     const data = await res.json();
     if (data && Array.isArray(data.targets)) {
-      selectEl.innerHTML = '<option value="">-- Tự động khớp theo SPC_U / Tên Profile GemLogin --</option>';
+      selectEl.innerHTML = '<option value="">-- Tự động khớp theo SPC_U / Tên Profile APTMBrowser --</option>';
       for (const t of data.targets) {
         const opt = document.createElement('option');
         opt.value = t.id;
@@ -201,7 +201,7 @@ async function syncWithMlsBackend({ cookie, domain, country, threadId = null, au
     });
     const data = await res.json();
 
-    // Nếu Backend lấy được bộ Cookie đầy đủ từ GemLogin CDP/SQLite (có SPC_ST, SPC_F, SPC_U), cập nhật ngay vào ô Cookie!
+    // Nếu Backend lấy được bộ Cookie đầy đủ từ APTMBrowser CDP (có SPC_ST, SPC_F, SPC_U), cập nhật ngay vào ô Cookie!
     if (data && data.cookie) {
       document.getElementById('cookieOutput').value = data.cookie;
       const hasSession = /SPC_ST=|SPC_EC=/.test(data.cookie);

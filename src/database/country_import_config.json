@@ -1,11 +1,11 @@
 {
-  "customCountryCode": "PH",
+  "customCountryCode": "MY",
   "countries": {
     "vn": {
-      "videoFolder": "F:\\Video AI\\VN\\Veo3go",
+      "videoFolder": "G:\\VN",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "VN",
-      "maxVideosPerAccount": "30",
+      "maxVideosPerAccount": "40",
       "isAigc": true
     },
     "ph": {
@@ -23,10 +23,10 @@
       "isAigc": true
     },
     "custom": {
-      "videoFolder": "F:\\Video AI\\PH\\Veo3go",
+      "videoFolder": "D:\\MY",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
-      "sheetName": "PHmoi",
-      "maxVideosPerAccount": "50",
+      "sheetName": "MY",
+      "maxVideosPerAccount": "20",
       "isAigc": true
     }
   },

@@ -81,10 +81,10 @@
                         <div class="input-group input-group-sm">
                             <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
                             <input type="text" class="form-control" id="phoneSignUrlInput"
-                                placeholder="http://100.79.170.67:8080" value="http://100.79.170.67:8080">
+                                placeholder="https://sign.aptm.io.vn" value="https://sign.aptm.io.vn">
                         </div>
                         <div class="form-text small text-muted">
-                            Mặc định là <code>http://100.79.170.67:8080</code> (Tailscale Gateway) hoặc <code>http://127.0.0.1:8080</code> (ADB Forward trực tiếp).
+                            Mặc định là <code>https://sign.aptm.io.vn</code> (Cloudflare Tunnel Gateway) hoặc <code>http://127.0.0.1:8080</code> (ADB Forward trực tiếp).
                         </div>
                     </div>
 
@@ -260,7 +260,7 @@
                     <i class="bi bi-hdd-network me-1 text-info"></i>Máy trạm qua mạng (không cắm USB trực tiếp)
                 </div>`;
             if (status) {
-                status.innerHTML = '<span class="text-info"><i class="bi bi-info-circle me-1"></i>Máy trạm không cần chọn ADB USB — chỉ cần điền URL Phone Sign (<code>http://100.79.170.67:8080</code>) bên dưới.</span>';
+                status.innerHTML = '<span class="text-info"><i class="bi bi-info-circle me-1"></i>Máy trạm không cần chọn ADB USB — chỉ cần điền URL Phone Sign (<code>https://sign.aptm.io.vn</code>) bên dưới.</span>';
             }
             return;
         }
@@ -319,7 +319,7 @@
         if (status) {
             const isGateway = devices.some(d => String(d.serial).startsWith('GATEWAY-'));
             if (isGateway) {
-                status.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã kết nối qua mạng (Tailscale/LAN) tới điện thoại ký số trung tâm.</span>`;
+                status.innerHTML = `<span class="text-success"><i class="bi bi-check-circle me-1"></i>Đã kết nối qua mạng (Cloudflare/LAN) tới điện thoại ký số trung tâm.</span>`;
             } else if (selectedDevices.length === 0) {
                 status.innerHTML = `<span class="text-warning"><i class="bi bi-exclamation-circle me-1"></i>Tìm thấy ${devices.length} điện thoại — Vui lòng <strong>tích vào ít nhất 1 máy</strong> ở trên để sử dụng ký số!</span>`;
             } else {
@@ -460,7 +460,7 @@
 
                 if (urlEl) urlEl.value = data.credit_url || '';
                 if (keyEl) keyEl.value = data.credit_key || '';
-                if (phoneUrlEl) phoneUrlEl.value = data.phone_sign_url || 'http://100.79.170.67:8080';
+                if (phoneUrlEl) phoneUrlEl.value = data.phone_sign_url || 'https://sign.aptm.io.vn';
                 if (phoneKeyEl) phoneKeyEl.value = data.phone_sign_key || 'ThinAPTM';
 
                 onSignModeChange();
@@ -473,7 +473,7 @@
         const sign_mode = isPhone ? 'phone' : 'credit';
         const credit_url = document.getElementById('creditUrlInput')?.value.trim() || '';
         const credit_key = document.getElementById('creditKeyInput')?.value.trim() || '';
-        const phone_sign_url = document.getElementById('phoneSignUrlInput')?.value.trim() || 'http://100.79.170.67:8080';
+        const phone_sign_url = document.getElementById('phoneSignUrlInput')?.value.trim() || 'https://sign.aptm.io.vn';
         const phone_sign_key = document.getElementById('phoneSignKeyInput')?.value.trim() || 'ThinAPTM';
 
         if (sign_mode === 'credit' && (!credit_url || !credit_key)) {
@@ -505,7 +505,7 @@
     function checkPhoneSignConnection() {
         const btn = document.getElementById('phoneSignCheckBtn');
         const result = document.getElementById('phoneSignCheckResult');
-        const phone_sign_url = document.getElementById('phoneSignUrlInput')?.value.trim() || 'http://100.79.170.67:8080';
+        const phone_sign_url = document.getElementById('phoneSignUrlInput')?.value.trim() || 'https://sign.aptm.io.vn';
         const phone_sign_key = document.getElementById('phoneSignKeyInput')?.value.trim() || 'ThinAPTM';
 
         if (btn) {

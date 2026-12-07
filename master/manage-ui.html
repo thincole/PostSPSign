@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhoneSign Master — Quản Lý Dàn Điện Thoại</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --card2: #1e293b;
+      --border: #243045;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --sky: #38bdf8;
+      --orange: #ee4d2d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 18px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: linear-gradient(135deg, #f97316, #dc2626);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      letter-spacing: 0.5px;
+    }
+    .title { font-size: 17px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      background: var(--card2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: #2b3b55; border-color: #3b4f70; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; border-color: #3b82f6; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-sm { padding: 5px 9px; font-size: 12px; }
+    .secret-input {
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      width: 130px;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .stat .v { font-size: 21px; font-weight: 700; margin-top: 3px; }
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 11px 13px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; background: rgba(15,23,42,0.65); }
+    tr:last-child td { border-bottom: none; }
+    tr.row-paused { opacity: 0.62; background: rgba(15,23,42,0.35); }
+    tr.row-blocked { background: rgba(127,29,29,0.28); }
+    .guard-banner {
+      display: none;
+      margin-bottom: 12px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: rgba(127,29,29,0.35);
+      border: 1px solid rgba(248,113,113,0.55);
+      color: #fecaca;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+    .dot-green { background: var(--green); box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+    .dot-amber { background: var(--amber); }
+    .dot-red { background: var(--red); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill-on { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.35); }
+    .pill-busy { background: rgba(56,189,248,0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+    .pill-paused { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.35); }
+    .pill-off { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid rgba(239,68,68,0.35); }
+
+    /* Toggle Switch */
+    .switch { position: relative; display: inline-block; width: 48px; height: 26px; vertical-align: middle; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; cursor: pointer; inset: 0;
+      background: #334155; border-radius: 26px; transition: 0.2s;
+    }
+    .slider:before {
+      position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px;
+      background: #fff; border-radius: 50%; transition: 0.2s;
+    }
+    input:checked + .slider { background: var(--green); }
+    input:checked + .slider:before { transform: translateX(22px); }
+    input:disabled + .slider { opacity: 0.45; cursor: wait; }
+
+    .toast {
+      position: fixed; right: 18px; bottom: 18px;
+      background: #1e293b; border: 1px solid #334155; color: #f8fafc;
+      padding: 10px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      display: none; z-index: 99;
+    }
+    .clients-bar {
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <span class="badge">MASTER</span>
+        <div>
+          <div class="title">PhoneSign Fleet Manager</div>
+          <div class="sub">Bật / tắt từng điện thoại trong dàn ký — tắt máy nào là dừng nhảy Shopee ngay lập tức</div>
+        </div>
+      </div>
+      <div class="actions">
+        <input id="secretKey" type="password" class="secret-input" placeholder="Secret Key..." title="Secret key khi truy cập qua mạng ngoài (mặc định ThinAPTM)" />
+        <button class="btn" onclick="enableAll(true)">Bật tất cả</button>
+        <button class="btn" onclick="recheckCompliance(this)">Check bản App</button>
+        <button class="btn" onclick="sweepLan(this)">Quét LAN</button>
+        <button class="btn" onclick="rebalanceSticky(this)">Cân bằng Sticky</button>
+        <button class="btn btn-primary" onclick="refreshAll()">Tải lại</button>
+      </div>
+    </div>
+
+    <div id="guardBanner" class="guard-banner"></div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">Đang kích hoạt</div><div class="v" id="stActive">—</div></div>
+      <div class="stat"><div class="k">Đang ký / Hàng đợi</div><div class="v" id="stQueue">—</div></div>
+      <div class="stat"><div class="k">Tổng bài ký OK</div><div class="v" id="stPosts">—</div></div>
+      <div class="stat"><div class="k">Sticky Users</div><div class="v" id="stSticky">—</div></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Điện thoại / Serial</th>
+            <th>IP LAN</th>
+            <th>Trạng thái</th>
+            <th>Pin · Nhiệt</th>
+            <th>Ký OK · Sticky</th>
+            <th>Kích hoạt ký</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="devBody">
+          <tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:24px;">Đang tải danh sách điện thoại...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="clients-bar">
+      <div id="clientsInfo">Clients: —</div>
+      <div id="lastUpdate">Cập nhật: —</div>
+    </div>
+  </div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const secretEl = document.getElementById('secretKey');
+    secretEl.value = localStorage.getItem('psign_secret') || '';
+    secretEl.addEventListener('change', () => localStorage.setItem('psign_secret', secretEl.value.trim()));
+
+    const busyToggles = new Set();
+    let lastDevices = [];
+
+    function authHeaders() {
+      const h = { 'Content-Type': 'application/json' };
+      const k = (secretEl.value || '').trim();
+      if (k) h['X-Secret-Key'] = k;
+      return h;
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderColor = isErr ? '#ef4444' : '#22c55e';
+      el.style.display = 'block';
+      clearTimeout(window._tToast);
+      window._tToast = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    async function refreshAll() {
+      try {
+        const [devRes, rsRes] = await Promise.all([
+          fetch('/api/config/adb/devices').then(r => r.json()),
+          fetch('/api/routing_stats').then(r => r.json())
+        ]);
+        const devs = devRes.devices || [];
+        lastDevices = devs;
+        const busySet = new Set(rsRes.busyUrls || []);
+        const portBySerial = {};
+        for (const p of (rsRes.ports || [])) portBySerial[p.serial] = p;
+        const stickyMap = rsRes.stickyUsersBySerial || {};
+
+        const enabledCount = devs.filter(d => d.selected).length;
+        const blockedDevs = devs.filter(d => d.selected && d.complianceOk === false);
+        const sdkCount = devs.filter(d => d.selected && d.sdkReady && d.complianceOk !== false).length;
+        document.getElementById('stActive').innerHTML = `<span style="color:#4ade80">${sdkCount}</span> / ${enabledCount} bật <span style="font-size:13px;color:#94a3b8">(tổng ${devs.length}${blockedDevs.length ? `, <span style="color:#f87171">${blockedDevs.length} chặn</span>` : ''})</span>`;
+
+        const banner = document.getElementById('guardBanner');
+        if (blockedDevs.length > 0) {
+          const detail = blockedDevs.map(b => `${b.model || b.serial} (${b.serial}): ${b.complianceError || 'Sai phiên bản'}`).join(' | ');
+          banner.innerHTML = `⛔ BẢO VỆ PHONESIGN ĐÃ CHẶN GIAO JOB CHO ${blockedDevs.length} MÁY (yêu cầu SPsignV2 + Shopee 3.64.48): ${detail}`;
+          banner.style.display = 'block';
+        } else {
+          banner.style.display = 'none';
+        }
+        document.getElementById('stQueue').innerHTML = `<span style="color:#38bdf8">${busySet.size}</span> ký · Q:<span style="color:${(rsRes.waitQueueLength||0)>60?'#f59e0b':'#f1f5f9'}">${rsRes.waitQueueLength || 0}</span>`;
+
+        const totPosts = (rsRes.ports || []).reduce((a, b) => a + (b.createposts || 0), 0);
+        const okPosts = (rsRes.ports || []).reduce((a, b) => a + (b.successPosts || 0), 0);
+        const pct = totPosts > 0 ? ((100 * okPosts) / totPosts).toFixed(1) : '100.0';
+        document.getElementById('stPosts').innerHTML = `${okPosts}/${totPosts} <span style="font-size:13px;color:#4ade80">(${pct}%)</span>`;
+        document.getElementById('stSticky').textContent = rsRes.stickyUsersTotal || 0;
+
+        const tbody = document.getElementById('devBody');
+        tbody.innerHTML = devs.map(d => {
+          const p = portBySerial[d.serial] || {};
+          const isBusy = d.url && busySet.has(d.url);
+          const isPending = busyToggles.has(d.serial);
+          const isBlocked = d.selected && d.complianceOk === false;
+          let dotCls = 'dot-red';
+          let pillHtml = `<span class="pill pill-off">Offline</span>${d.stallReason ? `<div style="color:#fca5a5;font-size:11.5px;margin-top:3px;">${d.stallReason}</div>` : ''}`;
+          if (!d.selected) {
+            dotCls = 'dot-amber';
+            pillHtml = `<span class="pill pill-paused">Tạm ngắt${d.status === 'paused' ? ' · LAN OK' : ''}</span>`;
+          } else if (isBlocked) {
+            dotCls = 'dot-red';
+            pillHtml = `<span class="pill pill-off">⛔ CHẶN JOB</span><div style="color:#fca5a5;font-size:11.5px;margin-top:3px;font-weight:600;">${d.complianceError || 'Sai SPsignV2 / Shopee 3.64.48'}</div>`;
+          } else if (isBusy) {
+            dotCls = 'dot-green';
+            pillHtml = `<span class="pill pill-busy">Đang ký...</span>${d.shopeeVersion ? `<div class="mono" style="color:#64748b;font-size:11px;margin-top:2px;">SP ${d.shopeeVersion} · V2 ✓</div>` : ''}`;
+          } else if (d.sdkReady) {
+            dotCls = 'dot-green';
+            pillHtml = `<span class="pill pill-on">Sẵn sàng</span>${d.shopeeVersion ? `<div class="mono" style="color:#64748b;font-size:11px;margin-top:2px;">SP ${d.shopeeVersion} · V2 ✓</div>` : ''}`;
+          } else if (d.status === 'device') {
+            dotCls = 'dot-amber';
+            pillHtml = `<span class="pill pill-paused">⚠ Treo / Chưa nạp SDK</span>${d.stallReason ? `<div style="color:#fcd34d;font-size:11.5px;margin-top:3px;">${d.stallReason}</div>` : ''}`;
+          }
+
+          const batTxt = d.batteryLevel >= 0 ? `${d.batteryLevel}%` : '—';
+          const tmpTxt = d.tempC > 0 ? `${d.tempC}°C` : '—';
+          const batColor = d.batteryLevel >= 0 && d.batteryLevel < 25 ? '#f87171' : '#e2e8f0';
+          const tmpColor = d.tempC >= 45 ? '#fbbf24' : '#94a3b8';
+          const stickyCnt = stickyMap[d.serial] || 0;
+          const postTxt = `${p.successPosts || 0}/${p.createposts || 0}`;
+          const rowCls = !d.selected ? 'row-paused' : (isBlocked ? 'row-blocked' : '');
+
+          return `
+            <tr class="${rowCls}">
+              <td>
+                <span class="dot ${dotCls}"></span>
+                <strong>${d.model || 'Unknown'}</strong>
+                <div class="mono" style="color:#94a3b8;margin-left:16px;">${d.serial} · ${d.group || ''}</div>
+              </td>
+              <td class="mono">${d.ip || '—'}</td>
+              <td>${pillHtml}</td>
+              <td>
+                <span style="color:${batColor};font-weight:600">${batTxt}</span>
+                <span style="color:${tmpColor};margin-left:6px">${tmpTxt}</span>
+              </td>
+              <td>
+                <strong>${postTxt}</strong>
+                <span style="color:#94a3b8;margin-left:8px">${stickyCnt} TK</span>
+              </td>
+              <td>
+                <label class="switch" title="${d.selected ? 'Bấm để ngắt máy này khỏi PhoneSign' : 'Bấm để kích hoạt lại máy này'}">
+                  <input type="checkbox" ${d.selected ? 'checked' : ''} ${isPending ? 'disabled' : ''} onchange="toggleDevice('${d.serial}', this.checked, this)">
+                  <span class="slider"></span>
+                </label>
+                <span style="margin-left:8px;font-size:12px;color:${d.selected ? '#4ade80' : '#fbbf24'}">${d.selected ? 'Kích hoạt' : 'Tạm ngắt'}</span>
+              </td>
+              <td>
+                <button class="btn btn-sm" ${!d.selected ? 'disabled' : ''} onclick="restartShopee('${d.serial}', this)">Đá Shopee</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        const clients = rsRes.servedByClient || {};
+        const cStr = Object.entries(clients).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'chưa có';
+        document.getElementById('clientsInfo').textContent = 'Clients: ' + cStr;
+        document.getElementById('lastUpdate').textContent = 'Cập nhật: ' + new Date().toLocaleTimeString('vi-VN');
+      } catch (e) {
+        document.getElementById('lastUpdate').textContent = 'Lỗi tải dữ liệu: ' + e.message;
+      }
+    }
+
+    async function toggleDevice(serial, enabled, checkboxEl) {
+      busyToggles.add(serial);
+      checkboxEl.disabled = true;
+      try {
+        const res = await fetch('/api/config/adb/toggle', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ serial, enabled })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || ('Lỗi HTTP ' + res.status + ' — kiểm tra Secret Key'), true);
+        } else {
+          const mv = data.rebalance && data.rebalance.moved ? ` (chuyển ${data.rebalance.moved} sticky TK)` : '';
+          showToast(enabled ? `Đã kích hoạt ${serial}${mv}` : `Đã ngắt ${serial} khỏi PhoneSign${mv}`);
+        }
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      } finally {
+        busyToggles.delete(serial);
+        await refreshAll();
+      }
+    }
+
+    async function enableAll(enabled) {
+      const serials = enabled ? lastDevices.map(d => d.serial) : [];
+      try {
+        const res = await fetch('/api/config/adb/select', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ selectedSerials: serials })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || ('Lỗi HTTP ' + res.status), true);
+        } else {
+          showToast(`Đã kích hoạt đủ ${serials.length} máy`);
+          await refreshAll();
+        }
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      }
+    }
+
+    async function restartShopee(serial, btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang đá...';
+      try {
+        const res = await fetch('/api/config/adb/restart', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ serial })
+        });
+        const data = await res.json();
+        showToast(data.success ? `Đã khởi động lại Shopee trên ${serial}` : (data.error || `Không khởi động được ${serial}`), !data.success);
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Đá Shopee';
+        refreshAll();
+      }
+    }
+
+    async function sweepLan(btn) {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/config/adb/sweep', { method: 'POST', headers: authHeaders() });
+        const data = await res.json();
+        showToast(data.success ? 'Đã quét lại LAN xong' : (data.error || 'Lỗi quét LAN'), !data.success);
+        await refreshAll();
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function recheckCompliance(btn) {
+      btn.disabled = true;
+      btn.textContent = 'Đang check...';
+      try {
+        const res = await fetch('/api/config/adb/recheck', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({})
+        });
+        const data = await res.json();
+        const bad = data.nonCompliantCount || 0;
+        showToast(
+          data.success
+            ? (bad > 0 ? `Phát hiện ${bad} máy sai SPsignV2 / Shopee 3.64.48 (đã chặn job)` : 'Tất cả máy đều đạt chuẩn SPsignV2 + Shopee 3.64.48')
+            : (data.error || 'Lỗi kiểm tra bản app'),
+          !data.success || bad > 0
+        );
+        await refreshAll();
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Check bản App';
+      }
+    }
+
+    async function rebalanceSticky(btn) {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/rebalance_sticky', {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ force: true })
+        });
+        const data = await res.json();
+        showToast(data.code === 0 ? `Đã cân bằng lại sticky (chuyển ${data.moved || 0}/${data.total || 0} TK)` : (data.error || 'Lỗi rebalance'), data.code !== 0);
+        await refreshAll();
+      } catch (e) {
+        showToast('Lỗi mạng: ' + e.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 3000);
+  </script>
+</body>
+</html>

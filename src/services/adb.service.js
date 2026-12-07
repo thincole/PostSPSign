@@ -42,10 +42,23 @@ const DEFAULT_TIGER10_PROFILE = {
 
 class AdbService {
   constructor() {
+    const isolatedAdbDir = path.join(__dirname, '../../bin/phonesign-adb');
+    const isolatedAdb = path.join(isolatedAdbDir, 'psign_adbd.exe');
+    const isolatedPortFile = path.join(isolatedAdbDir, 'port.txt');
+    let isolatedPort = null;
+    try {
+      if (fs.existsSync(isolatedAdb) && fs.existsSync(isolatedPortFile)) {
+        const rawPort = fs.readFileSync(isolatedPortFile, 'utf-8').trim();
+        if (/^\d{4,5}$/.test(rawPort)) isolatedPort = rawPort;
+      }
+    } catch (_) {}
+
     const postSpAdb = 'E:\\0 - Post SP phone\\adb.exe';
     const xiaoweiAdb = 'C:\\Program Files (x86)\\xiaowei_android\\tools\\adb.exe';
     const bundledAdb = path.join(__dirname, '../../bin/platform-tools/adb.exe');
-    if (fs.existsSync(postSpAdb)) {
+    if (isolatedPort && fs.existsSync(isolatedAdb)) {
+      this.adbPath = isolatedAdb;
+    } else if (fs.existsSync(postSpAdb)) {
       this.adbPath = postSpAdb;
     } else if (fs.existsSync(xiaoweiAdb)) {
       this.adbPath = xiaoweiAdb;
@@ -57,6 +70,8 @@ class AdbService {
     this.adb5037Path = (process.env.ADB_USE_XIAOWEI_5037 === '1' && fs.existsSync(xiaoweiAdb))
       ? xiaoweiAdb
       : this.adbPath;
+    this.managedServicePort = isolatedPort;
+    this.managedServiceName = 'PhoneSignADB';
     this._cachedProfile = null;
     this._cachedAt = 0;
     this._pkgVersionCache = {
@@ -66,14 +81,15 @@ class AdbService {
     this._pkgVersionBySerial = new Map(); // `${serial}:${pkg}` -> { code, name, fetchedAt }
     this._deviceModelMap = new Map(); // serial -> model string (e.g. 'SM-N950F', 'SM-G981N', 'TIGER 10')
     this._ensurePromise = null;
-    // Cổng ADB độc quyền cho hệ thống PhoneSign (SP Phone Post & Duet Phone)
-    // Tách riêng khỏi 5037 (FNT / scrcpy / mặc định) và 5038 (Xiaowei / tool khác) để tránh bị cướp máy
-    this.adbServerPorts = (process.env.ADB_SERVER_PORTS || '5048')
+    // Cổng ADB độc quyền cho hệ thống PhoneSign (mặc định dùng Windows Service PhoneSignADB cổng 54888 nếu có, fallback 5048)
+    // Tách riêng hoàn toàn khỏi 5037 (FNT / scrcpy / mặc định) và 5038 (Xiaowei / tool khác) để tránh bị cướp máy
+    const defaultPort = isolatedPort || '5048';
+    this.adbServerPorts = (process.env.ADB_SERVER_PORTS || defaultPort)
       .split(',')
       .map(p => p.trim())
       .filter(Boolean);
-    this.primaryAdbPort = this.adbServerPorts[0] || '5048';
-    this.hijackAdbPorts = ['5037', '5038'].filter(p => !this.adbServerPorts.includes(p));
+    this.primaryAdbPort = this.adbServerPorts[0] || defaultPort;
+    this.hijackAdbPorts = ['5037', '5038', '5048'].filter(p => !this.adbServerPorts.includes(p));
     this._lastHijackReclaimAt = new Map();
     this._serialPortMap = new Map();
     this._devicePortMap = new Map(); // serial -> localPort (8080, 8081, 8082...)
@@ -230,9 +246,14 @@ class AdbService {
   }
 
   _loadSelectedSerials() {
+    this.clientOnly = process.env.DISABLE_LOCAL_USB_ADB === '1';
     try {
       if (fs.existsSync(SELECTED_DEVICES_PATH)) {
         const raw = JSON.parse(fs.readFileSync(SELECTED_DEVICES_PATH, 'utf-8'));
+        if (raw && raw.clientOnly === true) {
+          this.clientOnly = true;
+          return [];
+        }
         if (Array.isArray(raw?.selectedSerials)) {
           return raw.selectedSerials.filter(Boolean);
         }
@@ -277,6 +298,18 @@ class AdbService {
       try {
         // Kiểm tra lại lần 2 tránh TOCTOU trước khi gọi start-server duy nhất
         if (await this._isLocalPortOpen(portKey, 150)) return true;
+        if (this.managedServicePort && portKey === String(this.managedServicePort)) {
+          // Cổng được quản lý bởi Windows Service NT SERVICE\PhoneSignADB:
+          // KHÔNG được tự start-server bằng user thường (không có WinUSB ACL); chỉ chờ service tự bật lại.
+          await new Promise((res) => {
+            execFile('sc.exe', ['start', this.managedServiceName], { timeout: 3000 }, () => res());
+          });
+          for (let i = 0; i < 16; i++) {
+            await new Promise(r => setTimeout(r, 250));
+            if (await this._isLocalPortOpen(portKey, 150)) return true;
+          }
+          return false;
+        }
         await this.runCommand(['-P', portKey, 'start-server'], bin, 12000).catch(() => {});
         await new Promise(r => setTimeout(r, 600));
         return true;
@@ -286,6 +319,27 @@ class AdbService {
     })();
     this._daemonStartInFlight.set(portKey, p);
     return p;
+  }
+
+  async _restartPrimaryAdbDaemon() {
+    const portKey = String(this.primaryAdbPort || '5048').trim();
+    if (this.managedServicePort && portKey === String(this.managedServicePort)) {
+      // Gửi host:kill qua TCP; PhoneSignAdbService sẽ tự hồi sinh psign_adbd.exe dưới tài khoản NT SERVICE\PhoneSignADB trong ~400ms
+      await this._sendAdbTcpCommand(portKey, 'host:kill', 800).catch(() => {});
+      for (let i = 0; i < 20; i++) {
+        await new Promise(r => setTimeout(r, 250));
+        if (await this._isLocalPortOpen(portKey, 150)) {
+          await new Promise(r => setTimeout(r, 900));
+          return true;
+        }
+      }
+      return false;
+    }
+    await this.runCommand(['-P', portKey, 'kill-server'], this.adbPath, 6000).catch(() => {});
+    await new Promise(r => setTimeout(r, 600));
+    await this.runCommand(['-P', portKey, 'start-server'], this.adbPath, 8000).catch(() => {});
+    await new Promise(r => setTimeout(r, 1500));
+    return true;
   }
 
   async runCommandWithServerPort(serverPort, args, timeoutMs = 15000) {
@@ -382,27 +436,35 @@ class AdbService {
       // Truy vấn trực tiếp TCP protocol để KHÔNG bao giờ vô tình khởi động daemon 5037/5038
       const devResp = await this._sendAdbTcpCommand(roguePort, 'host:devices', 600);
       if (!devResp.ok || !devResp.data) continue;
+      const selectedSet = Array.isArray(this.selectedSerials) && this.selectedSerials.length > 0
+        ? new Set(this.selectedSerials)
+        : null;
       const serialsOnRogue = devResp.data
         .split('\n')
         .map(l => l.trim())
         .filter(Boolean)
         .map(l => l.split(/\s+/)[0])
-        .filter(Boolean);
+        .filter(s => s && (!selectedSet || selectedSet.has(s)));
       if (serialsOnRogue.length > 0) {
         this._lastHijackReclaimAt.set(roguePort, Date.now());
         serialsOnRogue.forEach(s => stolenSerials.add(s));
-        console.warn(`🛡️ [ADB-${this.primaryAdbPort}] Phát hiện ${serialsOnRogue.length} máy đang bị cổng ${roguePort} giữ (${serialsOnRogue.join(', ')}) -> Thu hồi về cổng độc quyền ${this.primaryAdbPort}`);
+        console.warn(`🛡️ [ADB-${this.primaryAdbPort}] Phát hiện ${serialsOnRogue.length} máy PhoneSign đang bị cổng ${roguePort} giữ (${serialsOnRogue.join(', ')}) -> Thu hồi về cổng độc quyền ${this.primaryAdbPort}`);
         await this._sendAdbTcpCommand(roguePort, 'host:kill', 600);
         reclaimed = true;
       }
     }
     if (reclaimed) {
-      await this.runCommandWithServerPort(this.primaryAdbPort, ['start-server'], 6000).catch(() => {});
+      await this._ensureAdbDaemonStarted(this.primaryAdbPort).catch(() => {});
       await new Promise(r => setTimeout(r, 350));
       const checkResp = await this._sendAdbTcpCommand(this.primaryAdbPort, 'host:devices', 800);
       const onPrimary = new Set(
         (checkResp.data || '').split('\n').map(l => l.trim().split(/\s+/)[0]).filter(Boolean)
       );
+      const stillMissing = Array.from(stolenSerials).filter(s => !onPrimary.has(s));
+      if (stillMissing.length > 0) {
+        console.warn(`🔄 [ADB-${this.primaryAdbPort}] ${stillMissing.length} máy chưa tự nhận lại sau thu hồi -> khởi động lại daemon cổng ${this.primaryAdbPort}`);
+        await this._restartPrimaryAdbDaemon();
+      }
       let restartedAny = false;
       if (process.env.ENABLE_PNP_RESTART === '1') {
         for (const s of stolenSerials) {
@@ -440,6 +502,9 @@ class AdbService {
   }
 
   async getDevices(allowAutoRecover = true) {
+    if (this.clientOnly) {
+      return [];
+    }
     if (allowAutoRecover) {
       await this._reclaimHijackedPhones().catch(() => false);
     }
@@ -512,6 +577,21 @@ class AdbService {
           for (const srvP of reconnectPorts) {
             await this.runCommandWithServerPort(srvP, ['reconnect', 'offline']).catch(() => {});
           }
+          // Chỉ khởi động lại daemon chính khi TOÀN BỘ máy rớt (0 máy online) hoặc có >= 2 máy đang treo ở trạng thái 'offline'.
+          // KHÔNG khởi động lại daemon nếu vẫn còn máy khỏe đang online còn 1-2 máy kia chỉ đơn thuần bị rút cáp/tắt nguồn vật lý
+          // (vì kill daemon sẽ làm rớt sạch ADB forward & gây ECONNRESET đồng loạt trên toàn bộ các máy đang ký khỏe!).
+          let restartedPrimaryDaemon = false;
+          if (!this._lastPrimaryAdbRestartAt) this._lastPrimaryAdbRestartAt = 0;
+          const onlineCountNow = Array.from(seen.values()).filter(d => d && d.status === 'device').length;
+          const shouldRestartPrimary =
+            (onlineCountNow === 0 && toRecover.size >= 2) ||
+            (offlinePortsBySerial.size >= 2);
+          if (shouldRestartPrimary && (now - this._lastPrimaryAdbRestartAt) > 90000) {
+            this._lastPrimaryAdbRestartAt = now;
+            console.warn(`🔄 [ADB-${this.primaryAdbPort}] Phát hiện sự cố daemon (online=${onlineCountNow}, offline=${offlinePortsBySerial.size}, thiếu=${toRecover.size}) -> tự khởi động lại daemon cổng ${this.primaryAdbPort}`);
+            await this._restartPrimaryAdbDaemon();
+            restartedPrimaryDaemon = true;
+          }
           let restartedAny = false;
           if (process.env.ENABLE_PNP_RESTART === '1') {
             for (const s of toRecover) {
@@ -526,8 +606,8 @@ class AdbService {
               });
             }
           }
-          if (restartedAny || reconnectPorts.size > 0) {
-            await new Promise(r => setTimeout(r, 1500));
+          if (restartedPrimaryDaemon || restartedAny || reconnectPorts.size > 0) {
+            await new Promise(r => setTimeout(r, 1200));
             await this._reclaimHijackedPhones().catch(() => false);
             return await this.getDevices(false);
           }
@@ -539,6 +619,9 @@ class AdbService {
   }
 
   async getForwardList() {
+    if (this.clientOnly) {
+      return [];
+    }
     const forwards = [];
     const seenKey = new Set();
     const activePorts = await this._getActiveAdbServerPorts();
@@ -631,6 +714,11 @@ class AdbService {
     if (!serial || this._provisionedSerials.has(serial)) return;
     this._provisionedSerials.add(serial);
     try {
+      // Tắt chế độ ngủ Wi-Fi DTIM (~300ms/gói trên Samsung & Tiger10) -> giảm RTT nội bộ từ 300ms xuống ~5-15ms
+      await this.runCommandWithServerPort(srvPort, [
+        '-s', serial, 'shell',
+        "PATH=$PATH:/debug_ramdisk:/sbin su -c 'cmd wifi force-low-latency-mode enabled' 2>/dev/null || true"
+      ], 4000).catch(() => {});
       const backupDir = path.join(__dirname, '../database/sp_phone_backup');
       if (!fs.existsSync(path.join(backupDir, 'login.xml'))) return;
 
@@ -680,6 +768,14 @@ class AdbService {
     if (Date.now() - lastLaunch < 12000) {
       return;
     }
+    // Chống race condition nghiêm trọng: KHÔNG BAO GIỜ chạy am force-stop lên máy đang bận ký (busyPhoneUrls)
+    try {
+      const gw = require('./phone-gateway.service');
+      if (gw && typeof gw.isPhoneBusyBySerial === 'function' && gw.isPhoneBusyBySerial(serial)) {
+        return;
+      }
+    } catch (_) {}
+
     const gotLock = await this.acquireCrossProcessLock(serial, 8000);
     if (!gotLock) return;
     this._lastLaunchAt.set(serial, Date.now());
@@ -876,35 +972,50 @@ class AdbService {
         let riskTokenLen = 0;
 
         if (localPort) {
+          const localUrl = `http://127.0.0.1:${localPort}`;
+          let isBusyNow = false;
           try {
-            const localUrl = `http://127.0.0.1:${localPort}`;
-            const dbg = await this._queryDebugInfo(localUrl, 1200);
-            if (dbg && dbg.sdk_loaded) {
-              sdkReady = true;
-              androidId = dbg.android_id || null;
-              packageName = dbg.package || 'com.shopee.vn';
-              riskTokenLen = dbg.risk_token_len || 0;
-              const srvPort = dev.adbServerPort || this.primaryAdbPort;
-              await this._ensureDevicePkgVersion(srvPort, dev.serial, packageName).catch(() => {});
-              const prof = this._buildProfileFromDebugInfo(dbg, dev.serial);
-              this._profileByUrl.set(localUrl, prof);
-              try {
-                require('./phone-gateway.service').markPhoneHealthy(localUrl);
-              } catch (_) {}
-            }
+            const gw = require('./phone-gateway.service');
+            isBusyNow = Boolean(gw && typeof gw.isPhoneBusy === 'function' && gw.isPhoneBusy(localUrl));
           } catch (_) {}
 
-          if (!sdkReady && this._inFreshSession && this._cachedProfile) {
+          if (isBusyNow) {
+            // Máy đang thực thi precheck/createpost: KHÔNG probe debug_info gây nghẽn và KHÔNG force-stop làm rớt ECONNRESET!
+            const cachedProf = this._profileByUrl.get(localUrl) || this._cachedProfile;
             sdkReady = true;
-            androidId = this._cachedProfile.androidId || null;
-            packageName = this._cachedProfile.packageName || 'com.shopee.vn';
-            riskTokenLen = this._cachedProfile.riskTokenLen || 155;
-          }
+            androidId = cachedProf?.androidId || null;
+            packageName = cachedProf?.packageName || 'com.shopee.vn';
+            riskTokenLen = cachedProf?.riskTokenLen || 155;
+          } else {
+            try {
+              const dbg = await this._queryDebugInfo(localUrl, 1200);
+              if (dbg && dbg.sdk_loaded) {
+                sdkReady = true;
+                androidId = dbg.android_id || null;
+                packageName = dbg.package || 'com.shopee.vn';
+                riskTokenLen = dbg.risk_token_len || 0;
+                const srvPort = dev.adbServerPort || this.primaryAdbPort;
+                await this._ensureDevicePkgVersion(srvPort, dev.serial, packageName).catch(() => {});
+                const prof = this._buildProfileFromDebugInfo(dbg, dev.serial);
+                this._profileByUrl.set(localUrl, prof);
+                try {
+                  require('./phone-gateway.service').markPhoneHealthy(localUrl);
+                } catch (_) {}
+              }
+            } catch (_) {}
 
-          // Nếu máy đang được tích chọn nhưng App Shopee chưa mở (sdkReady = false) -> tự động mở bằng _launchShopeeApp (throttle 12s/lần)
-          if (isSelected && !sdkReady && !this._inFreshSession && dev.status === 'device') {
-            const srvPort = dev.adbServerPort || this.primaryAdbPort;
-            this._launchShopeeApp(srvPort, dev.serial).catch(() => {});
+            if (!sdkReady && this._inFreshSession && this._cachedProfile) {
+              sdkReady = true;
+              androidId = this._cachedProfile.androidId || null;
+              packageName = this._cachedProfile.packageName || 'com.shopee.vn';
+              riskTokenLen = this._cachedProfile.riskTokenLen || 155;
+            }
+
+            // Nếu máy đang được tích chọn nhưng App Shopee chưa mở (sdkReady = false) -> tự động mở bằng _launchShopeeApp (throttle 12s/lần)
+            if (isSelected && !sdkReady && !this._inFreshSession && dev.status === 'device') {
+              const srvPort = dev.adbServerPort || this.primaryAdbPort;
+              this._launchShopeeApp(srvPort, dev.serial).catch(() => {});
+            }
           }
         }
 
@@ -1025,7 +1136,7 @@ class AdbService {
 
   async _queryDebugInfo(baseUrl, timeoutMs = 2500) {
     const url = `${baseUrl.replace(/\/+$/, '')}/api/debug_info`;
-    const res = await axios.get(url, { timeout: timeoutMs, httpAgent: noKeepAliveAgent });
+    const res = await axios.get(url, { timeout: timeoutMs, ...this.getAxiosGatewayAgents(baseUrl) });
     if (res.data && res.data.code === 0) {
       return res.data;
     }
@@ -1047,8 +1158,24 @@ class AdbService {
   }
 
   /**
-   * Chọn HTTP/HTTPS agent: tắt keepAlive cho ADB forward loopback (tránh socket treo khi am force-stop),
-   * bật keepAlive cho Node Gateway qua LAN/Tailscale/DERP để tái sử dụng TCP connection.
+   * Nếu chính máy hiện tại đang cắm điện thoại PhoneSign và chạy Gateway nội bộ (127.0.0.1:18080),
+   * tự định tuyến thẳng loopback thay vì đi vòng ra Cloudflare Tunnel rồi quay ngược về chính mình
+   * (tránh giới hạn timeout 75s/100s của Cloudflare và giảm tải kết nối Tunnel).
+   */
+  resolveEffectiveGatewayOrigin(targetUrl) {
+    const cleaned = String(targetUrl || '').replace(/\/api\/sign\/?$/, '').replace(/\/+$/, '');
+    if (!cleaned) return cleaned;
+    if (process.env.DISABLE_LOCAL_GATEWAY_BYPASS === '1') return cleaned;
+    if (this._devicePortMap && this._devicePortMap.size > 0 && !this._isLoopbackGatewayUrl(cleaned)) {
+      const localGwPort = parseInt(process.env.GATEWAY_LOCAL_PORT || '18080', 10) || 18080;
+      return `http://127.0.0.1:${localGwPort}`;
+    }
+    return cleaned;
+  }
+
+  /**
+   * Chọn HTTP/HTTPS agent: tắt keepAlive cho ADB forward loopback (8080..8099, tránh socket treo khi am force-stop),
+   * bật keepAlive cho Node Gateway (cả 127.0.0.1:18080 lẫn LAN/Cloudflare HTTPS) để tái sử dụng TCP connection.
    */
   getAxiosGatewayAgents(targetUrl) {
     const raw = String(targetUrl || '').trim().toLowerCase();
@@ -1056,6 +1183,13 @@ class AdbService {
       return { httpsAgent: httpsGatewayKeepAliveAgent };
     }
     if (this._isLoopbackGatewayUrl(targetUrl)) {
+      const localGwPort = String(parseInt(process.env.GATEWAY_LOCAL_PORT || '18080', 10) || 18080);
+      try {
+        const parsed = new URL(String(targetUrl || '').trim());
+        if (parsed.port === localGwPort) {
+          return { httpAgent: gatewayKeepAliveAgent };
+        }
+      } catch (_) {}
       return { httpAgent: noKeepAliveAgent };
     }
     return { httpAgent: gatewayKeepAliveAgent };
@@ -1366,7 +1500,7 @@ class AdbService {
       }
 
       const now = Date.now();
-      if (forceRebindForward || !targetSerial || !this._lastTopologyCheckAt || (now - this._lastTopologyCheckAt) > 60000) {
+      if (forceRebindForward || !targetSerial) {
         const onlineDevs = (await this.getDevices().catch(() => [])).filter(d => d.status === 'device');
         if (onlineDevs.length === 0) {
           return {
@@ -1462,12 +1596,12 @@ class AdbService {
               this._lastFreshSessionByUrl.set(localUrl, sessionObj);
               return { ready: true, serial: targetSerial, localUrl, profile, debugInfo: dbg };
             }
-            if (!dbg && !reboundInLoop && Date.now() - startWait >= 300) {
+            if (!dbg && !reboundInLoop && Date.now() - startWait >= 3500) {
               reboundInLoop = true;
               await this.ensureForwardForUrl(localUrl, targetSerial).catch(() => false);
             }
           } catch (_) {
-            if (!reboundInLoop && Date.now() - startWait >= 300) {
+            if (!reboundInLoop && Date.now() - startWait >= 3500) {
               reboundInLoop = true;
               await this.ensureForwardForUrl(localUrl, targetSerial).catch(() => false);
             }
@@ -1525,7 +1659,7 @@ class AdbService {
     const fetchPromise = (async () => {
       try {
         const reqOpts = {
-          timeout: 1500,
+          timeout: 4000,
           validateStatus: s => s >= 200 && s < 500,
           ...this.getAxiosGatewayAgents(origin)
         };

@@ -1,16 +1,16 @@
 {
   "version": 1,
-  "updatedAt": "2026-12-01T18:05:14.365Z",
+  "updatedAt": "2026-12-05T12:24:04.650Z",
   "users": {
     "68176829": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
     "561890414": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -28,7 +28,7 @@
     },
     "1397258044": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -52,7 +52,7 @@
     },
     "1476967620": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -64,7 +64,7 @@
     },
     "1476985630": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -118,19 +118,19 @@
     },
     "1477042621": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "1478639661": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "1478664593": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -145,6 +145,12 @@
       "backupSerial": "R3CNA09EVKE",
       "group": "SAMSUNG_SM_G781N",
       "updatedAt": 1796081160811
+    },
+    "1537866460": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796361592738
     },
     "1537866673": {
       "serial": "R5CRC11RXQF",
@@ -164,9 +170,51 @@
       "group": "SAMSUNG_SM_G781N",
       "updatedAt": 1796148248822
     },
-    "1538161451": {
+    "1537948093": {
       "serial": "R5CRC11RXQF",
       "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796361619413
+    },
+    "1537951410": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796361593752
+    },
+    "1538107559": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796361640098
+    },
+    "1538110144": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796361595230
+    },
+    "1538113974": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796361593023
+    },
+    "1538124127": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000332",
+      "group": "TIGER",
+      "updatedAt": 1796361680547
+    },
+    "1538127121": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796361637881
+    },
+    "1538161451": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -196,7 +244,7 @@
     },
     "1540719627": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -226,7 +274,7 @@
     },
     "1540772837": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -256,7 +304,7 @@
     },
     "1540776646": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -280,7 +328,7 @@
     },
     "1540779192": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -304,7 +352,7 @@
     },
     "1540845323": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -370,7 +418,7 @@
     },
     "1541027056": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -424,7 +472,7 @@
     },
     "1545045451": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -436,13 +484,13 @@
     },
     "1545057060": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
     "1545063826": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -466,13 +514,13 @@
     },
     "1545075926": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "1545078365": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -484,7 +532,7 @@
     },
     "1545363743": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -502,13 +550,13 @@
     },
     "1545379659": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "1545381309": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -532,13 +580,13 @@
     },
     "1545396915": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "1545821233": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -1108,7 +1156,7 @@
     },
     "1567352905": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
@@ -1696,7 +1744,7 @@
     },
     "1570437638": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -1708,7 +1756,7 @@
     },
     "1570450035": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -1720,25 +1768,25 @@
     },
     "1570470347": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "1570476658": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "1570476868": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "1570480200": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -1870,7 +1918,7 @@
     },
     "1574372083": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -1882,13 +1930,13 @@
     },
     "1574385270": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "1574387059": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -1900,13 +1948,13 @@
     },
     "1574406190": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "1574412580": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -1954,7 +2002,7 @@
     },
     "1600427026": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -1966,7 +2014,7 @@
     },
     "1602789128": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -1978,7 +2026,7 @@
     },
     "1614407192": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -1990,13 +2038,13 @@
     },
     "1614459056": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "1614466648": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -2032,7 +2080,7 @@
     },
     "1665048116": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -2062,7 +2110,7 @@
     },
     "1677860631": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4318,289 +4366,289 @@
     },
     "4738239627": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13062158912": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13932464437": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14762299759": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14198614360": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "7763013701": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14088678045": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "4461764340": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16479796787": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16291801514": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13979321969": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14898641804": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16991068213": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "7718789863": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15088450880": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14631015523": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16437229976": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16385186231": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16204745228": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15678379200": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "12961377293": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13880785941": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13567842751": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13481999129": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15083926797": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14893117872": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15796497236": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14513238615": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14660568941": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "12911669493": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "5348783012": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15864522215": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13020405941": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13240992158": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15550494866": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13114895992": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "16453951378": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13602223980": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15482322754": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14212026700": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13428984219": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15513293368": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13054246195": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "14819633061": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "15505908759": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "12982052328": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "12814258688": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148008115
     },
     "13269850836": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4612,7 +4660,7 @@
     },
     "15150026303": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4630,7 +4678,7 @@
     },
     "11692974750": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4642,55 +4690,55 @@
     },
     "14533907520": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "14368017411": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16563522217": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16686717772": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "14038933903": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "13017710352": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16487504286": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "7368225670": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "15855770339": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4702,7 +4750,7 @@
     },
     "16253402658": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4714,25 +4762,25 @@
     },
     "16017412608": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16738264200": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16656165216": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "13236993736": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4744,25 +4792,25 @@
     },
     "15216099307": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "15851055677": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "5636425746": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "16512353089": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4774,7 +4822,7 @@
     },
     "17004045747": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4786,7 +4834,7 @@
     },
     "14029604503": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4798,7 +4846,7 @@
     },
     "16119270623": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4810,7 +4858,7 @@
     },
     "14981203389": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4822,7 +4870,7 @@
     },
     "14761195738": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
@@ -4834,13 +4882,13 @@
     },
     "14541975593": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148080140
     },
     "13480776567": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4852,7 +4900,7 @@
     },
     "15889388301": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4870,7 +4918,7 @@
     },
     "15334328751": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4882,7 +4930,7 @@
     },
     "14795556348": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4894,7 +4942,7 @@
     },
     "16127947770": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4906,13 +4954,13 @@
     },
     "16819559630": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "15059026335": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4924,7 +4972,7 @@
     },
     "16893641463": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4942,13 +4990,13 @@
     },
     "13384454551": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "14908740359": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4960,7 +5008,7 @@
     },
     "17071433971": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4972,7 +5020,7 @@
     },
     "16615145256": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -4990,13 +5038,13 @@
     },
     "14499195850": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "13685693034": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5008,7 +5056,7 @@
     },
     "14449708672": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5020,7 +5068,7 @@
     },
     "5754488102": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5032,7 +5080,7 @@
     },
     "14033233902": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5044,7 +5092,7 @@
     },
     "16505375261": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5062,7 +5110,7 @@
     },
     "16440246166": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5074,13 +5122,13 @@
     },
     "15709025217": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "13342843581": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5092,7 +5140,7 @@
     },
     "15733517974": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5104,7 +5152,7 @@
     },
     "15652347737": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5116,7 +5164,7 @@
     },
     "13143780193": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5128,7 +5176,7 @@
     },
     "6136665828": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5140,7 +5188,7 @@
     },
     "13995497636": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5158,13 +5206,13 @@
     },
     "14416920532": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "14225327296": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5176,7 +5224,7 @@
     },
     "15369628666": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5188,7 +5236,7 @@
     },
     "13301611587": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5200,7 +5248,7 @@
     },
     "16873490790": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5218,7 +5266,7 @@
     },
     "16771392898": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5236,19 +5284,19 @@
     },
     "14562226344": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "15474001459": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "14090551883": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5260,19 +5308,19 @@
     },
     "14082555664": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "13627401958": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "7479452165": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5284,7 +5332,7 @@
     },
     "16397221297": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5296,7 +5344,7 @@
     },
     "14135734542": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5308,7 +5356,7 @@
     },
     "13273661277": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5320,7 +5368,7 @@
     },
     "6966638460": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
@@ -5332,25 +5380,25 @@
     },
     "13945532026": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148081718
     },
     "14655748973": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "14587272704": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "15032679362": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5362,7 +5410,7 @@
     },
     "14082138814": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5374,7 +5422,7 @@
     },
     "15871952358": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5386,7 +5434,7 @@
     },
     "15457078211": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5404,19 +5452,19 @@
     },
     "15122333051": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "15091004119": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "16631120168": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5428,13 +5476,13 @@
     },
     "16046849411": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "4864049836": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5446,19 +5494,19 @@
     },
     "15440022172": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "15660919759": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
     "15568094886": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148244308
     },
@@ -5902,13 +5950,13 @@
     },
     "17024324757": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "16427610291": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -5950,7 +5998,7 @@
     },
     "14977794130": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -5962,19 +6010,19 @@
     },
     "12965259340": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "13761842699": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "7514904068": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -5986,7 +6034,7 @@
     },
     "13099052683": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -5998,13 +6046,13 @@
     },
     "8583602570": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "10361357443": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -6022,13 +6070,13 @@
     },
     "14304923218": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "15003602140": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -6040,7 +6088,7 @@
     },
     "14354750483": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -6064,19 +6112,19 @@
     },
     "16910616919": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "14480269458": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "14540903940": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -6094,13 +6142,13 @@
     },
     "15147229143": {
       "serial": "R5CRC11RXQF",
-      "backupSerial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
     "16029602910": {
       "serial": "R5CRC3DKRFD",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148312549
     },
@@ -6112,7 +6160,7 @@
     },
     "15977878638": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6124,7 +6172,7 @@
     },
     "17090855975": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6136,7 +6184,7 @@
     },
     "5973292188": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6148,7 +6196,7 @@
     },
     "8355631716": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6166,7 +6214,7 @@
     },
     "16287447581": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6178,7 +6226,7 @@
     },
     "13539456312": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6190,7 +6238,7 @@
     },
     "14267325504": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6202,7 +6250,7 @@
     },
     "16682733999": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6214,7 +6262,7 @@
     },
     "14889298767": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6226,7 +6274,7 @@
     },
     "16041336494": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6238,7 +6286,7 @@
     },
     "13839196557": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6250,7 +6298,7 @@
     },
     "4428470674": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6262,7 +6310,7 @@
     },
     "13651363812": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6274,7 +6322,7 @@
     },
     "16700795016": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6286,7 +6334,7 @@
     },
     "7161163990": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6298,7 +6346,7 @@
     },
     "13380942753": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6316,7 +6364,7 @@
     },
     "13526618378": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6328,7 +6376,7 @@
     },
     "16640418013": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6340,7 +6388,7 @@
     },
     "15954275554": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6352,7 +6400,7 @@
     },
     "7381482273": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6364,7 +6412,7 @@
     },
     "15865083989": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6376,7 +6424,7 @@
     },
     "16425330420": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6388,7 +6436,7 @@
     },
     "15152186515": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6400,7 +6448,7 @@
     },
     "16954256241": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6412,7 +6460,7 @@
     },
     "13628156150": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6424,7 +6472,7 @@
     },
     "13615541571": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6436,7 +6484,7 @@
     },
     "4920273864": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6448,7 +6496,7 @@
     },
     "15319876680": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6460,7 +6508,7 @@
     },
     "16763617913": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6478,7 +6526,7 @@
     },
     "14451562383": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6490,7 +6538,7 @@
     },
     "5090823974": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6508,7 +6556,7 @@
     },
     "14693660706": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6520,7 +6568,7 @@
     },
     "13657385572": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6532,7 +6580,7 @@
     },
     "14750142739": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6550,7 +6598,7 @@
     },
     "15813028599": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6562,13 +6610,13 @@
     },
     "8392899637": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
     "14300555944": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6580,7 +6628,7 @@
     },
     "13725944205": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6592,7 +6640,7 @@
     },
     "16784250848": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6604,7 +6652,7 @@
     },
     "14503650739": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6616,7 +6664,7 @@
     },
     "7504275090": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6628,7 +6676,7 @@
     },
     "13626426705": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6646,7 +6694,7 @@
     },
     "15151472696": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6658,7 +6706,7 @@
     },
     "13351069162": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6670,7 +6718,7 @@
     },
     "14750190343": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6682,7 +6730,7 @@
     },
     "16396839613": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6700,7 +6748,7 @@
     },
     "14579632776": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6712,7 +6760,7 @@
     },
     "13402063203": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6724,13 +6772,13 @@
     },
     "12958582274": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
     "15199166504": {
       "serial": "RFCT70KGECE",
-      "backupSerial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
     },
@@ -6739,6 +6787,570 @@
       "backupSerial": "R5CRC3DKRFD",
       "group": "SAMSUNG_SM_G990E",
       "updatedAt": 1796148314332
+    },
+    "17037200060": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197998468
+    },
+    "15474617606": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197998527
+    },
+    "16588456917": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197998772
+    },
+    "16561374354": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197998773
+    },
+    "15674139342": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197999477
+    },
+    "15504760948": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796197999555
+    },
+    "16609057804": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796197999574
+    },
+    "17169344995": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796197999734
+    },
+    "15501904334": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796198000682
+    },
+    "16976433840": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198000888
+    },
+    "14328818133": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796198000984
+    },
+    "14185364581": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198001390
+    },
+    "15314158711": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796198001446
+    },
+    "16206400562": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198001485
+    },
+    "12892530093": {
+      "serial": "R3CNA09EVKE",
+      "backupSerial": "R3CN90KHNAF",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796198001494
+    },
+    "14381035332": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198001623
+    },
+    "15486177650": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796198001821
+    },
+    "13544830892": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198001835
+    },
+    "14461620916": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198001868
+    },
+    "16527094149": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796198002303
+    },
+    "13840538189": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198002514
+    },
+    "14307770205": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198002559
+    },
+    "13628669866": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198002776
+    },
+    "15619120239": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796198002779
+    },
+    "14813228344": {
+      "serial": "R3CNA09EVKE",
+      "backupSerial": "R3CN90KHNAF",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796198002937
+    },
+    "13624518797": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796198003684
+    },
+    "12925286168": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796198003853
+    },
+    "13657412594": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198003855
+    },
+    "13223240791": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796198003961
+    },
+    "15056394522": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250769026
+    },
+    "14038130412": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250769173
+    },
+    "15949366060": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250769316
+    },
+    "14198133749": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250769466
+    },
+    "13332959805": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250769850
+    },
+    "12941552034": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250769908
+    },
+    "14725492468": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250770047
+    },
+    "14657563360": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250770200
+    },
+    "15482098789": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250770206
+    },
+    "14382387420": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250771866
+    },
+    "13740758882": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250772250
+    },
+    "15527623173": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250772259
+    },
+    "16922541815": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250772296
+    },
+    "13657843450": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250772503
+    },
+    "16036934466": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250772835
+    },
+    "15727832381": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250772934
+    },
+    "13849288952": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250773450
+    },
+    "17094390315": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250773568
+    },
+    "13974088604": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250774260
+    },
+    "15479702117": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250774533
+    },
+    "16849798459": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250774534
+    },
+    "16756491763": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250774637
+    },
+    "15670016027": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250775696
+    },
+    "13907943392": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250775700
+    },
+    "15194880823": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250775703
+    },
+    "13981053884": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250775812
+    },
+    "15939541662": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250776041
+    },
+    "16103534546": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250776567
+    },
+    "14529526180": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250776743
+    },
+    "16946205521": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250778590
+    },
+    "14039182019": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250779809
+    },
+    "17061796993": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250784175
+    },
+    "16606684535": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250784579
+    },
+    "12937575345": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250784601
+    },
+    "16853365740": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250784827
+    },
+    "14280722056": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250784899
+    },
+    "15094107002": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250785354
+    },
+    "13992996153": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250786115
+    },
+    "15501120378": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250786196
+    },
+    "17157565858": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250787272
+    },
+    "16957320188": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000332",
+      "group": "TIGER",
+      "updatedAt": 1796250788121
+    },
+    "16352415491": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250788177
+    },
+    "14988477380": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250788595
+    },
+    "13290546008": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000332",
+      "group": "TIGER",
+      "updatedAt": 1796250789056
+    },
+    "13250385962": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250789706
+    },
+    "16610180139": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250790218
+    },
+    "13881192378": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250791227
+    },
+    "14618169264": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250791407
+    },
+    "15584248169": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250793389
+    },
+    "14024397776": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250793805
+    },
+    "15425996649": {
+      "serial": "TIGER10VN0000332",
+      "backupSerial": "TIGER10VN0000859",
+      "group": "TIGER",
+      "updatedAt": 1796250794632
+    },
+    "13811842228": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250794661
+    },
+    "14530016455": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250795522
+    },
+    "13029100188": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250796900
+    },
+    "12886806846": {
+      "serial": "TIGER10VN0000859",
+      "backupSerial": "TIGER10VN0001115",
+      "group": "TIGER",
+      "updatedAt": 1796250797242
+    },
+    "14873074764": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250798094
+    },
+    "16869408001": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000332",
+      "group": "TIGER",
+      "updatedAt": 1796250798860
+    },
+    "15952512496": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796250799938
+    },
+    "16371282747": {
+      "serial": "R5CRC11RXQF",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250800914
+    },
+    "14900118441": {
+      "serial": "R3CN90KHNAF",
+      "backupSerial": "R3CNA09EVKE",
+      "group": "SAMSUNG_SM_G781N",
+      "updatedAt": 1796250801254
+    },
+    "14496876216": {
+      "serial": "R5CRC3DKRFD",
+      "backupSerial": "RFCT70KGECE",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250801668
+    },
+    "12925361586": {
+      "serial": "RFCT70KGECE",
+      "backupSerial": "R5CRC3DKRFD",
+      "group": "SAMSUNG_SM_G990E",
+      "updatedAt": 1796250802456
+    },
+    "15315423494": {
+      "serial": "TIGER10VN0000277",
+      "backupSerial": "TIGER10VN0000332",
+      "group": "TIGER",
+      "updatedAt": 1796361592491
+    },
+    "15496937133": {
+      "serial": "TIGER10VN0001115",
+      "backupSerial": "TIGER10VN0000277",
+      "group": "TIGER",
+      "updatedAt": 1796361593077
+    },
+    "15281421312": {
+      "serial": "R3CN20H8F0W",
+      "backupSerial": null,
+      "group": "SAMSUNG_SM_G981N",
+      "updatedAt": 1796361593323
     }
   }
 }

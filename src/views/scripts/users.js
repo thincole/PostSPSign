@@ -69,6 +69,7 @@ function filterUsers() {
     const country = (row.dataset.country || 'vn').toLowerCase();
     const mcnState = (row.dataset.mcnState || 'unchecked').toLowerCase();
     const username = (row.dataset.username || '').toLowerCase();
+    const shopeeUsername = (row.dataset.shopeeUsername || '').toLowerCase();
     const proxy = (row.dataset.proxy || '').toLowerCase();
     const cookie = (row.querySelector('input[readonly]')?.value || '').toLowerCase();
 
@@ -78,7 +79,7 @@ function filterUsers() {
       (selectedMcn === 'expiring' && mcnState === 'expiring') ||
       (selectedMcn === 'active' && (mcnState === 'active' || mcnState === 'expiring')) ||
       (selectedMcn === 'none' && (mcnState === 'none' || mcnState === 'unchecked'));
-    const matchQuery = !query || username.includes(query) || proxy.includes(query) || cookie.includes(query);
+    const matchQuery = !query || username.includes(query) || shopeeUsername.includes(query) || proxy.includes(query) || cookie.includes(query);
 
     if (matchCountry && matchMcn && matchQuery) {
       row.classList.remove('d-none');
@@ -891,7 +892,7 @@ async function recoverSingleUserCookie(userId, btn) {
       showToast(`❌ [${data.username || '#' + userId}] ${data.error || 'Không thể mở/lấy Cookie'}`, 'error');
     }
   } catch (err) {
-    showToast(`❌ Lỗi kết nối khi thao tác GemLogin cho tài khoản #${userId}`, 'error');
+    showToast(`❌ Lỗi kết nối khi thao tác APTMBrowser cho tài khoản #${userId}`, 'error');
   }
   if (btn) {
     btn.disabled = false;
@@ -899,7 +900,7 @@ async function recoverSingleUserCookie(userId, btn) {
   }
 }
 
-async function recoverUsersCookiesFromGemLogin(btn) {
+async function recoverUsersCookiesFromAptmBrowser(btn) {
   const selectedIds = Array.from(
     document.querySelectorAll('#userTableBody tr.user-row:not(.d-none) .user-checkbox:checked')
   )
@@ -913,9 +914,9 @@ async function recoverUsersCookiesFromGemLogin(btn) {
   }
 
   if (selectedIds.length > 0) {
-    showToast(`🔑 Đang lấy lại Cookie từ GemLogin cho ${selectedIds.length} tài khoản đã chọn...`, 'info');
+    showToast(`🔑 Đang lấy lại Cookie từ APTMBrowser cho ${selectedIds.length} tài khoản đã chọn...`, 'info');
   } else {
-    showToast('🔑 Đang quét và lấy lại Cookie từ GemLogin cho các tài khoản lỗi Cookie...', 'info');
+    showToast('🔑 Đang quét và lấy lại Cookie từ APTMBrowser cho các tài khoản lỗi Cookie...', 'info');
   }
 
   try {
@@ -924,7 +925,7 @@ async function recoverUsersCookiesFromGemLogin(btn) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         userIds: selectedIds,
-        forceGemLogin: false
+        forceAptmBrowser: false
       })
     });
     const data = await res.json();
@@ -944,6 +945,7 @@ async function recoverUsersCookiesFromGemLogin(btn) {
     }
   }
 }
+const recoverUsersCookiesFromGemLogin = recoverUsersCookiesFromAptmBrowser;
 
 // === Kiểm tra hạn MCN cho từng tài khoản & hàng loạt ===
 function formatMcnDateVN(endAtSec) {
@@ -1140,8 +1142,24 @@ async function checkUsersMcn(btn) {
 
 // === Check giỏ / chức năng video gắn link cho tài khoản không Active ===
 let _inactiveCartPollTimer = null;
+let _inactiveCartPollToken = 0;
 let _inactiveCartResults = [];
 let _inactiveCartFilter = 'all';
+
+function mergeInactiveCartResults(items) {
+  if (!Array.isArray(items) || items.length === 0) return;
+  const idxById = new Map(_inactiveCartResults.map((r, i) => [Number(r.id), i]));
+  for (const item of items) {
+    if (!item || item.id === undefined || item.id === null) continue;
+    const key = Number(item.id);
+    if (idxById.has(key)) {
+      _inactiveCartResults[idxById.get(key)] = item;
+    } else {
+      idxById.set(key, _inactiveCartResults.length);
+      _inactiveCartResults.push(item);
+    }
+  }
+}
 
 function openCheckInactiveCartModal() {
   const pageCountry = document.getElementById('userCountryFilter')?.value || 'all';
@@ -1303,8 +1321,9 @@ async function startCheckInactiveCart() {
   const scanBtn = document.getElementById('btnStartInactiveCartScan');
   if (scanBtn) scanBtn.disabled = true;
 
+  const pollToken = ++_inactiveCartPollToken;
   if (_inactiveCartPollTimer) {
-    clearInterval(_inactiveCartPollTimer);
+    clearTimeout(_inactiveCartPollTimer);
     _inactiveCartPollTimer = null;
   }
 
@@ -1315,14 +1334,17 @@ async function startCheckInactiveCart() {
       body: JSON.stringify({ country })
     });
     const startJson = await startRes.json();
+    if (pollToken !== _inactiveCartPollToken) return;
     if (!startJson.success) {
       showToast(startJson.error || 'Không khởi chạy được kiểm tra giỏ hàng', 'error');
       if (scanBtn) scanBtn.disabled = false;
       return;
     }
 
-    _inactiveCartResults = Array.isArray(startJson.updates) ? startJson.updates.slice() : [];
+    _inactiveCartResults = [];
+    mergeInactiveCartResults(startJson.updates);
     let since = startJson.nextIndex || _inactiveCartResults.length;
+    const activeJobId = startJson.jobId || 0;
     updateInactiveCartProgressUI(startJson);
     renderInactiveCartTable();
 
@@ -1338,31 +1360,43 @@ async function startCheckInactiveCart() {
     }
 
     const pollOnce = async () => {
+      if (pollToken !== _inactiveCartPollToken) return;
       try {
         const res = await fetch(`/api/users/video-cart-status?since=${since}`);
         const st = await res.json();
-        if (!st.success) return;
+        if (pollToken !== _inactiveCartPollToken) return;
+        if (!st.success) {
+          _inactiveCartPollTimer = setTimeout(pollOnce, 1000);
+          return;
+        }
+        if (activeJobId && st.jobId && st.jobId !== activeJobId) {
+          return;
+        }
 
         if (Array.isArray(st.updates) && st.updates.length > 0) {
-          _inactiveCartResults.push(...st.updates);
-          since = st.nextIndex || (since + st.updates.length);
+          mergeInactiveCartResults(st.updates);
+          since = Math.max(since, st.nextIndex || _inactiveCartResults.length);
         }
         updateInactiveCartProgressUI(st);
         renderInactiveCartTable();
 
         if (!st.running) {
-          clearInterval(_inactiveCartPollTimer);
           _inactiveCartPollTimer = null;
           showToast(
             `Xong kiểm tra ${st.done}/${st.total} TK không Active: ${st.unlocked} đã mở lại, ${st.locked} vẫn khóa, ${st.deadCookie} cookie chết`,
             st.unlocked > 0 ? 'success' : 'info'
           );
+          return;
         }
       } catch (_) {}
+      if (pollToken === _inactiveCartPollToken) {
+        _inactiveCartPollTimer = setTimeout(pollOnce, 800);
+      }
     };
 
-    _inactiveCartPollTimer = setInterval(pollOnce, 800);
+    _inactiveCartPollTimer = setTimeout(pollOnce, 800);
   } catch (err) {
+    if (pollToken !== _inactiveCartPollToken) return;
     showToast('Lỗi kết nối khi kiểm tra giỏ TK không Active', 'error');
     if (scanBtn) scanBtn.disabled = false;
   }
@@ -1453,6 +1487,120 @@ function copyUnlockedCartUsernames() {
       .catch(fallback);
   } else {
     fallback();
+  }
+}
+
+// === Lấy & Copy Username Shopee thật cho từng tài khoản ===
+function copyTextReliable(text) {
+  const value = String(text || '');
+  if (!value) return Promise.resolve(false);
+  const execFallback = () => {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard
+      .writeText(value)
+      .then(() => true)
+      .catch(() => execFallback());
+  }
+  return Promise.resolve(execFallback());
+}
+
+async function copyShopeeUsername(shopeeUsername) {
+  const val = String(shopeeUsername || '').trim();
+  if (!val) return;
+  const ok = await copyTextReliable(val);
+  if (ok) {
+    showToast(`Đã copy User Shopee: ${val}`, 'success');
+  } else {
+    showToast(`Không copy được tự động, User Shopee: ${val}`, 'warning');
+  }
+}
+
+function updateShopeeUsernameCellUI(userId, shopeeUsername) {
+  const cell = document.getElementById('userShopeeCell_' + userId);
+  const row = document.querySelector(`#userTableBody tr.user-row[data-user-id="${userId}"]`);
+  const val = String(shopeeUsername || '').trim();
+  if (row) {
+    row.dataset.shopeeUsername = val.toLowerCase();
+  }
+  if (!cell || !val) return;
+
+  cell.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'd-flex align-items-center justify-content-between gap-1';
+
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'shopee-user-pill';
+  pill.setAttribute('data-shopee-user', val);
+  pill.title = `Bấm để copy: ${val}`;
+  pill.onclick = () => copyShopeeUsername(val);
+
+  const span = document.createElement('span');
+  span.className = 'shopee-user-text';
+  span.textContent = val;
+
+  const icon = document.createElement('i');
+  icon.className = 'bi bi-clipboard ms-1 opacity-75';
+
+  pill.appendChild(span);
+  pill.appendChild(icon);
+
+  const refreshBtn = document.createElement('button');
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'mcn-refresh-btn flex-shrink-0';
+  refreshBtn.title = 'Lấy lại User Shopee & copy';
+  refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>';
+  refreshBtn.onclick = () => fetchShopeeUsername(userId, refreshBtn);
+
+  wrap.appendChild(pill);
+  wrap.appendChild(refreshBtn);
+  cell.appendChild(wrap);
+}
+
+async function fetchShopeeUsername(userId, btn) {
+  const originalHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;"></span>';
+  }
+  try {
+    const res = await fetch(`/api/users/${userId}/fetch-shopee-username`, { method: 'POST' });
+    const json = await res.json();
+    if (json.success && json.data && json.data.shopee_username) {
+      const shopeeUsername = json.data.shopee_username;
+      updateShopeeUsernameCellUI(userId, shopeeUsername);
+      const copied = await copyTextReliable(shopeeUsername);
+      if (copied) {
+        showToast(`User Shopee: ${shopeeUsername} (đã copy)`, 'success');
+      } else {
+        showToast(`Đã lấy User Shopee: ${shopeeUsername}`, 'success');
+      }
+      return;
+    }
+    showToast(json.error || 'Không lấy được User Shopee', 'error');
+  } catch (err) {
+    showToast('Lỗi kết nối khi lấy User Shopee', 'error');
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
   }
 }
 

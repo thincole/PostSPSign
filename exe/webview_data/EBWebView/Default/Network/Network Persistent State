@@ -1,0 +1,1 @@
+{"net":{"http_server_properties":{"servers":[{"anonymization":["FAAAABAAAABodHRwOi8vMTI3LjAuMC4x",false,0],"server":"https://cdn.jsdelivr.net","supports_spdy":true}],"supports_quic":{"address":"2402:800:61cd:6c61:9040:de30:fb0a:7bc4","used_quic":true},"version":5},"network_qualities":{"CAASABiAgICA+P////8B":"4G","CAESABiAgICA+P////8B":"4G","CAYSABiAgICA+P////8B":"Offline"}}}

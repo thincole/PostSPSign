@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="user_login_data">[&#10;  {&#10;    &quot;avatarId&quot;: &quot;ph-11134226-7ras9-m2vkc5n8xm9ec2&quot;,&#10;    &quot;canLoggedInWithPassword&quot;: true,&#10;    &quot;canLoggedWithFacebook&quot;: true,&#10;    &quot;email&quot;: &quot;brucewaltonz970@outlook.com&quot;,&#10;    &quot;hasPassword&quot;: true,&#10;    &quot;lastLogin&quot;: 1794165039547,&#10;    &quot;lastUserLoginMethod&quot;: 1,&#10;    &quot;loginIdType&quot;: &quot;USERNAME&quot;,&#10;    &quot;phoneNumber&quot;: &quot;&quot;,&#10;    &quot;reloginMethod&quot;: 1,&#10;    &quot;token&quot;: &quot;EDvilDngkwRIaL8EWRX2g5/9hGSUOWFx81xvShTOipcXTXqJ07emHRAT5dLycpOp1G29xvBEEbI4s/c\u003d&quot;,&#10;    &quot;userId&quot;: 13883211599,&#10;    &quot;username&quot;: &quot;jamesotto320&quot;&#10;  }&#10;]</string>
+    <long name="user_login_previous_user_id_long" value="0" />
+</map>

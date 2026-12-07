@@ -23,14 +23,19 @@ namespace PhoneSignWidget
 {
     public class WidgetConfig
     {
-        public string gatewayUrl = "http://100.79.170.67:8080";
+        public string gatewayUrl = "https://sign.aptm.io.vn";
+        public string gatewayFallbackUrl = "http://127.0.0.1:18080";
         public string adbApiUrl = "http://127.0.0.1:6868";
-        public string adbApiFallbackUrl = "http://100.79.170.67:6868";
-        public string adbExePath = @"E:\0 - Post SP phone\adb.exe";
-        public int adbPort = 5048;
+        public string adbApiFallbackUrl = "";
+        public string adbExePath = @"E:\Tool-Upload-Local-VideoShopee-MLS-V13.3 - SPsign\bin\phonesign-adb\psign_adbd.exe";
+        public int adbPort = 54888;
+        public string secretKey = "ThinAPTM";
         public int refreshMs = 2000;
         public Dictionary<string, string> pcNames = new Dictionary<string, string>
         {
+            { "Xeon-CT2A", "CT2a" },
+            { "XEON-CT2A", "CT2a" },
+            { "local", "CT2a" },
             { "100.79.170.67", "CT2a" },
             { "127.0.0.1", "CT2a" },
             { "100.98.18.80", "Khoa01" },
@@ -70,6 +75,13 @@ namespace PhoneSignWidget
         public int LastAgoSec = -1;
         public int BatteryLevel = -1;
         public double TempC = -1;
+        public bool ComplianceOk = true;
+        public bool ComplianceChecked = false;
+        public string ComplianceError = "";
+        public string ShopeeVersion = "";
+        public string StallReason = "";
+        public string LastProbeError = "";
+        public string StatusText = "";
     }
 
     public class ClientRowData
@@ -87,6 +99,7 @@ namespace PhoneSignWidget
         public int TotalPhones = 0;
         public int ReadyPhones = 0;
         public int StalledPhones = 0;
+        public int NonCompliantPhones = 0;
         public int QueueLength = 0;
         public long DroppedTimeout = 0;
         public long FastFail418 = 0;
@@ -136,12 +149,14 @@ namespace PhoneSignWidget
         private static readonly Brush BrBg = new SolidColorBrush(Color.FromArgb(242, 15, 23, 42));
         private static readonly Brush BrCard = new SolidColorBrush(Color.FromArgb(215, 30, 41, 59));
         private static readonly Brush BrCardStall = new SolidColorBrush(Color.FromArgb(220, 69, 18, 28));
+        private static readonly Brush BrCardBlocked = new SolidColorBrush(Color.FromArgb(230, 92, 24, 16));
         private static readonly Brush BrBorder = new SolidColorBrush(Color.FromArgb(140, 71, 85, 105));
         private static readonly Brush BrText = new SolidColorBrush(Color.FromRgb(241, 245, 249));
         private static readonly Brush BrMuted = new SolidColorBrush(Color.FromRgb(148, 163, 184));
         private static readonly Brush BrGreen = new SolidColorBrush(Color.FromRgb(52, 211, 153));
         private static readonly Brush BrCyan = new SolidColorBrush(Color.FromRgb(56, 189, 248));
         private static readonly Brush BrAmber = new SolidColorBrush(Color.FromRgb(251, 191, 36));
+        private static readonly Brush BrOrange = new SolidColorBrush(Color.FromRgb(251, 146, 60));
         private static readonly Brush BrRed = new SolidColorBrush(Color.FromRgb(248, 113, 113));
         private static readonly Brush BrBtnHover = new SolidColorBrush(Color.FromArgb(90, 148, 163, 184));
         private static readonly FontFamily FontMono = new FontFamily("Consolas");
@@ -149,6 +164,8 @@ namespace PhoneSignWidget
 
         public MainWindow()
         {
+            try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | (SecurityProtocolType)12288; }
+            catch { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; }
             ServicePointManager.DefaultConnectionLimit = 16;
             _cfg = LoadConfig();
             _statePath = System.IO.Path.Combine(
@@ -167,7 +184,7 @@ namespace PhoneSignWidget
             Background = Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
             SizeToContent = SizeToContent.Height;
-            Width = 615;
+            Width = 665;
             ShowInTaskbar = true;
             Topmost = _state.topmost;
             Opacity = _state.opacity;
@@ -476,10 +493,11 @@ namespace PhoneSignWidget
             // Column headers
             var colHdr = new Grid { Margin = new Thickness(6, 0, 6, 4) };
             colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
-            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
-            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
-            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
             colHdr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             AddColHeader(colHdr, 0, "MÁY / CỔNG");
@@ -487,11 +505,19 @@ namespace PhoneSignWidget
             AddColHeader(colHdr, 2, "TỐC ĐỘ");
             AddColHeader(colHdr, 3, "HÀNG ĐỢI");
             AddColHeader(colHdr, 4, "GẦN NHẤT");
-            AddColHeader(colHdr, 5, "PIN / T°");
+            AddColHeader(colHdr, 5, "KÍCH HOẠT");
+            AddColHeader(colHdr, 6, "PIN / T°");
             _bodyPanel.Children.Add(colHdr);
 
             _phonesContainer = new StackPanel();
-            _bodyPanel.Children.Add(_phonesContainer);
+            var phonesScroll = new ScrollViewer
+            {
+                Content = _phonesContainer,
+                MaxHeight = 620,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+            _bodyPanel.Children.Add(phonesScroll);
 
             // Separator
             _bodyPanel.Children.Add(new Border
@@ -641,19 +667,35 @@ namespace PhoneSignWidget
         private async Task<SnapshotData> FetchSnapshotAsync()
         {
             var snap = new SnapshotData { UpdatedAt = DateTime.Now };
-            string gwUrl = _cfg.gatewayUrl.TrimEnd('/') + "/api/routing_stats";
+            string[] gwCandidates = new[] { _cfg.gatewayUrl, _cfg.gatewayFallbackUrl }
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Distinct()
+                .ToArray();
             Dictionary<string, object> gwData = null;
+            Exception lastGwEx = null;
 
-            try
+            foreach (string baseGw in gwCandidates)
             {
-                string raw = await _http.GetStringAsync(gwUrl);
-                gwData = _json.Deserialize<Dictionary<string, object>>(raw);
-                snap.GatewayOnline = gwData != null;
+                try
+                {
+                    string raw = await _http.GetStringAsync(baseGw.TrimEnd('/') + "/api/routing_stats");
+                    gwData = _json.Deserialize<Dictionary<string, object>>(raw);
+                    if (gwData != null)
+                    {
+                        snap.GatewayOnline = true;
+                        break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    lastGwEx = ex;
+                }
             }
-            catch (Exception ex)
+
+            if (!snap.GatewayOnline || gwData == null)
             {
                 snap.GatewayOnline = false;
-                snap.ErrorText = "Mất kết nối Gateway (" + ex.Message + ")";
+                snap.ErrorText = "Mất kết nối Gateway (" + (lastGwEx != null ? lastGwEx.Message : "no data") + ")";
                 return snap;
             }
 
@@ -771,31 +813,70 @@ namespace PhoneSignWidget
                 var dev = kv.Value;
                 bool selected = dev.ContainsKey("selected") && ToBool(dev["selected"]);
                 bool sdkReady = dev.ContainsKey("sdkReady") && ToBool(dev["sdkReady"]);
+                bool compOk = !dev.ContainsKey("complianceOk") || dev["complianceOk"] == null || ToBool(dev["complianceOk"]);
+                bool compChecked = dev.ContainsKey("complianceChecked") && ToBool(dev["complianceChecked"]);
+                string compErr = ToStr(dev.ContainsKey("complianceError") ? dev["complianceError"] : "");
+                string shopeeVer = ToStr(dev.ContainsKey("shopeeVersion") ? dev["shopeeVersion"] : "");
+                string stallReason = ToStr(dev.ContainsKey("stallReason") ? dev["stallReason"] : "");
+                string lastProbeErr = ToStr(dev.ContainsKey("lastProbeError") ? dev["lastProbeError"] : "");
+                string statusTxt = ToStr(dev.ContainsKey("status") ? dev["status"] : "");
+                string remoteGroup = ToStr(dev.ContainsKey("group") ? dev["group"] : "");
                 int localPort = dev.ContainsKey("localPort") ? ToInt(dev["localPort"]) : 0;
                 string model = ToStr(dev.ContainsKey("model") ? dev["model"] : "");
+                string remoteUrl = ToStr(dev.ContainsKey("url") ? dev["url"] : "");
+                int remoteBat = dev.ContainsKey("batteryLevel") ? ToInt(dev["batteryLevel"]) : -1;
+                double remoteTemp = -1;
+                if (dev.ContainsKey("tempC") && dev["tempC"] != null)
+                {
+                    double parsedT;
+                    if (double.TryParse(ToStr(dev["tempC"]), NumberStyles.Any, CultureInfo.InvariantCulture, out parsedT))
+                        remoteTemp = parsedT;
+                }
+                if (remoteBat >= 0)
+                {
+                    _batteryCache[serial] = Tuple.Create(remoteBat, remoteTemp);
+                }
 
                 if (phoneMap.ContainsKey(serial))
                 {
                     phoneMap[serial].Selected = selected;
                     phoneMap[serial].SdkReady = sdkReady;
-                    if (localPort > 0)
+                    phoneMap[serial].ComplianceOk = compOk;
+                    phoneMap[serial].ComplianceChecked = compChecked;
+                    phoneMap[serial].ComplianceError = compErr;
+                    phoneMap[serial].ShopeeVersion = shopeeVer;
+                    phoneMap[serial].StallReason = stallReason;
+                    phoneMap[serial].LastProbeError = lastProbeErr;
+                    phoneMap[serial].StatusText = statusTxt;
+                    if (!string.IsNullOrEmpty(remoteUrl))
+                    {
+                        phoneMap[serial].Url = remoteUrl;
+                        if (localPort > 0) phoneMap[serial].Port = localPort;
+                        phoneMap[serial].Busy = busyUrls.Contains(remoteUrl);
+                    }
+                    else if (localPort > 0)
                     {
                         phoneMap[serial].Port = localPort;
                         phoneMap[serial].Url = "http://127.0.0.1:" + localPort;
                         phoneMap[serial].Busy = busyUrls.Contains(phoneMap[serial].Url);
                     }
                     if (!string.IsNullOrEmpty(model)) phoneMap[serial].Model = model;
-                    if (string.IsNullOrEmpty(phoneMap[serial].Group))
+                    if (!string.IsNullOrEmpty(remoteGroup))
+                    {
+                        phoneMap[serial].Group = remoteGroup;
+                        phoneMap[serial].GroupQueue = queueByGroup.ContainsKey(remoteGroup) ? queueByGroup[remoteGroup] : 0;
+                    }
+                    else if (string.IsNullOrEmpty(phoneMap[serial].Group))
                     {
                         string inferredGrp = InferGroup(serial, model);
                         phoneMap[serial].Group = inferredGrp;
                         phoneMap[serial].GroupQueue = queueByGroup.ContainsKey(inferredGrp) ? queueByGroup[inferredGrp] : 0;
                     }
                 }
-                else if (selected || localPort > 0)
+                else if (selected || localPort > 0 || !string.IsNullOrEmpty(remoteUrl))
                 {
-                    string inferredGrp = InferGroup(serial, model);
-                    string devUrl = localPort > 0 ? ("http://127.0.0.1:" + localPort) : "";
+                    string inferredGrp = !string.IsNullOrEmpty(remoteGroup) ? remoteGroup : InferGroup(serial, model);
+                    string devUrl = !string.IsNullOrEmpty(remoteUrl) ? remoteUrl : (localPort > 0 ? ("http://127.0.0.1:" + localPort) : "");
                     phoneMap[serial] = new PhoneRowData
                     {
                         Serial = serial,
@@ -806,6 +887,13 @@ namespace PhoneSignWidget
                         Busy = !string.IsNullOrEmpty(devUrl) && busyUrls.Contains(devUrl),
                         Selected = selected,
                         SdkReady = sdkReady,
+                        ComplianceOk = compOk,
+                        ComplianceChecked = compChecked,
+                        ComplianceError = compErr,
+                        ShopeeVersion = shopeeVer,
+                        StallReason = stallReason,
+                        LastProbeError = lastProbeErr,
+                        StatusText = statusTxt,
                         GroupQueue = queueByGroup.ContainsKey(inferredGrp) ? queueByGroup[inferredGrp] : 0,
                         StickyCount = stickyBySerial.ContainsKey(serial) ? stickyBySerial[serial] : 0
                     };
@@ -842,12 +930,13 @@ namespace PhoneSignWidget
                 .ToList();
 
             snap.TotalPhones = snap.Phones.Count;
-            snap.ReadyPhones = snap.Phones.Count(p => p.Selected && p.SdkReady);
+            snap.NonCompliantPhones = snap.Phones.Count(p => p.Selected && !p.ComplianceOk);
+            snap.ReadyPhones = snap.Phones.Count(p => p.Selected && p.SdkReady && p.ComplianceOk);
             snap.TotalPosts = snap.Phones.Sum(p => p.Posts);
             snap.TotalOk = snap.Phones.Sum(p => p.OkPosts);
             snap.TotalPostsPerMin = snap.Phones.Sum(p => p.PostsPerMin);
             snap.StalledPhones = snap.Phones.Count(p =>
-                !p.SdkReady || (snap.QueueLength > 0 && p.GroupQueue > 0 && p.LastAgoSec >= 45)
+                p.Selected && p.ComplianceOk && (!p.SdkReady || (snap.QueueLength > 0 && p.GroupQueue > 0 && p.LastAgoSec >= 45))
             );
 
             // PC clients summary
@@ -886,8 +975,28 @@ namespace PhoneSignWidget
 
         private string ResolvePcName(string ip)
         {
+            if (string.IsNullOrEmpty(ip)) return "unknown";
             if (_cfg.pcNames != null && _cfg.pcNames.ContainsKey(ip))
                 return _cfg.pcNames[ip];
+            int atIdx = ip.IndexOf('@');
+            if (atIdx > 0)
+            {
+                string hostPart = ip.Substring(0, atIdx);
+                string ipPart = ip.Substring(atIdx + 1);
+                if (_cfg.pcNames != null)
+                {
+                    foreach (var kv in _cfg.pcNames)
+                    {
+                        if (string.Equals(kv.Key, hostPart, StringComparison.OrdinalIgnoreCase))
+                            return kv.Value;
+                    }
+                    if (_cfg.pcNames.ContainsKey(ipPart))
+                        return _cfg.pcNames[ipPart];
+                }
+                return hostPart;
+            }
+            if (ip.Length > 20 && ip.Contains(":"))
+                return ip.Substring(0, 14) + "…";
             return ip;
         }
 
@@ -984,36 +1093,95 @@ namespace PhoneSignWidget
             return null;
         }
 
+        private readonly HashSet<string> _togglingSerials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private async Task<bool> PostMasterActionAsync(string path, string jsonBody)
+        {
+            string[] bases = new[] { _cfg.adbApiUrl, _cfg.adbApiFallbackUrl, _cfg.gatewayFallbackUrl, _cfg.gatewayUrl }
+                .Where(u => !string.IsNullOrWhiteSpace(u))
+                .Select(u => u.Trim().TrimEnd('/'))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var b in bases)
+            {
+                try
+                {
+                    using (var req = new HttpRequestMessage(HttpMethod.Post, b + path))
+                    {
+                        if (!string.IsNullOrWhiteSpace(_cfg.secretKey))
+                        {
+                            req.Headers.TryAddWithoutValidation("X-Secret-Key", _cfg.secretKey.Trim());
+                        }
+                        req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+                        using (var resp = await _http.SendAsync(req))
+                        {
+                            if (resp.IsSuccessStatusCode) return true;
+                        }
+                    }
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        private async void TogglePhoneEnabledAsync(string serial, bool nextEnabled, Button btn)
+        {
+            if (string.IsNullOrEmpty(serial) || _togglingSerials.Contains(serial)) return;
+            _togglingSerials.Add(serial);
+            if (btn != null)
+            {
+                btn.IsEnabled = false;
+                btn.Content = "⏳";
+            }
+            string payload = _json.Serialize(new Dictionary<string, object>
+            {
+                { "serial", serial },
+                { "enabled", nextEnabled }
+            });
+            await PostMasterActionAsync("/api/config/adb/toggle", payload);
+            _togglingSerials.Remove(serial);
+            await PollOnceAsync();
+        }
+
         private async void RestartShopeeOnPhoneAsync(string serial, Button btn)
         {
-            if (!_hasLocalAdb || string.IsNullOrEmpty(serial) || _restartingSerials.Contains(serial)) return;
+            if (string.IsNullOrEmpty(serial) || _restartingSerials.Contains(serial)) return;
             _restartingSerials.Add(serial);
             if (btn != null)
             {
                 btn.IsEnabled = false;
                 btn.Content = "⏳";
             }
-            await Task.Run(() =>
+            if (_hasLocalAdb)
             {
-                try
+                await Task.Run(() =>
                 {
-                    var psi = new ProcessStartInfo
+                    try
                     {
-                        FileName = _cfg.adbExePath,
-                        Arguments = string.Format(
-                            "-P {0} -s {1} shell \"am force-stop com.shopee.vn && sleep 1 && input keyevent 224 && am start -n com.shopee.vn/com.shopee.app.ui.home.HomeActivity_\"",
-                            _cfg.adbPort, serial
-                        ),
-                        UseShellExecute = false,
-                        CreateNoWindow = true
-                    };
-                    using (var proc = Process.Start(psi))
-                    {
-                        proc.WaitForExit(10000);
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = _cfg.adbExePath,
+                            Arguments = string.Format(
+                                "-P {0} -s {1} shell \"am force-stop com.shopee.vn && sleep 1 && input keyevent 224 && am start -n com.shopee.vn/com.shopee.app.ui.home.HomeActivity_\"",
+                                _cfg.adbPort, serial
+                            ),
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        using (var proc = Process.Start(psi))
+                        {
+                            proc.WaitForExit(10000);
+                        }
                     }
-                }
-                catch { }
-            });
+                    catch { }
+                });
+            }
+            else
+            {
+                string payload = _json.Serialize(new Dictionary<string, object> { { "serial", serial } });
+                await PostMasterActionAsync("/api/config/adb/restart", payload);
+            }
             _restartingSerials.Remove(serial);
             await PollOnceAsync();
         }
@@ -1031,6 +1199,7 @@ namespace PhoneSignWidget
             string s = (serial ?? "").ToUpperInvariant();
             if (s.StartsWith("TIGER")) return "TIGER";
             string m = Regex.Replace((model ?? "").Trim().ToUpperInvariant(), @"[\s\-]+", "_");
+            if (m.Contains("N950") || s.StartsWith("988A9B") || Regex.IsMatch(s, @"^CE(07|08|09|10)[0-9A-F]{12,}$")) return "NOTE8";
             if (!string.IsNullOrEmpty(m) && m != "UNKNOWN") return "SAMSUNG_" + m;
             return "SAMSUNG_" + s;
         }
@@ -1079,14 +1248,18 @@ namespace PhoneSignWidget
                 return;
             }
 
-            _hdrStatusDot.Foreground = snap.StalledPhones > 0 ? BrAmber : BrGreen;
+            _hdrStatusDot.Foreground = snap.NonCompliantPhones > 0 ? BrRed : (snap.StalledPhones > 0 ? BrAmber : BrGreen);
             _hdrCountText.Text = string.Format("{0}/{1} máy", snap.ReadyPhones, snap.TotalPhones);
-            _hdrCountText.Foreground = (snap.ReadyPhones == snap.TotalPhones && snap.TotalPhones > 0) ? BrGreen : BrAmber;
+            _hdrCountText.Foreground = (snap.ReadyPhones == snap.TotalPhones && snap.TotalPhones > 0 && snap.NonCompliantPhones == 0) ? BrGreen : BrAmber;
             _hdrSpeedText.Text = string.Format("{0:0.0}/p", snap.TotalPostsPerMin);
             _hdrQueueText.Text = "Q:" + snap.QueueLength;
             _hdrQueueText.Foreground = snap.QueueLength >= 100 ? BrRed : (snap.QueueLength >= 30 ? BrAmber : BrGreen);
             _hdrDropText.Text = snap.DroppedTimeout > 0 ? ("Rớt:" + snap.DroppedTimeout) : "";
-            _hdrAlertText.Text = snap.StalledPhones > 0 ? ("⚠ " + snap.StalledPhones + " treo") : "";
+            var alerts = new List<string>();
+            if (snap.NonCompliantPhones > 0) alerts.Add("⛔ " + snap.NonCompliantPhones + " sai app");
+            if (snap.StalledPhones > 0) alerts.Add("⚠ " + snap.StalledPhones + " treo");
+            _hdrAlertText.Text = string.Join(" ", alerts);
+            _hdrAlertText.Foreground = snap.NonCompliantPhones > 0 ? BrOrange : BrRed;
 
             _phonesContainer.Children.Clear();
             if (snap.Phones.Count == 0)
@@ -1109,32 +1282,72 @@ namespace PhoneSignWidget
 
                 foreach (var p in snap.Phones)
                 {
-                    bool isStalled = !p.SdkReady || (snap.QueueLength > 0 && p.GroupQueue > 0 && p.LastAgoSec >= 45);
-                    bool isSlow = !isStalled && (p.LastAgoSec >= 25 && p.GroupQueue > 0);
+                    bool isPaused = !p.Selected;
+                    bool isBlocked = !isPaused && !p.ComplianceOk;
+                    bool isStalled = !isPaused && !isBlocked && (!p.SdkReady || (snap.QueueLength > 0 && p.GroupQueue > 0 && p.LastAgoSec >= 45));
+                    bool isSlow = !isPaused && !isBlocked && !isStalled && (p.LastAgoSec >= 25 && p.GroupQueue > 0);
+
+                    string effectiveStallReason = "";
+                    if (isStalled)
+                    {
+                        if (!string.IsNullOrEmpty(p.StallReason))
+                        {
+                            effectiveStallReason = p.StallReason;
+                        }
+                        else if (!p.SdkReady)
+                        {
+                            effectiveStallReason = string.Equals(p.StatusText, "offline", StringComparison.OrdinalIgnoreCase)
+                                ? "Mất kết nối LAN/Wi-Fi (:5555 & :8080 offline)"
+                                : "Shopee tắt hoặc chưa nạp SDK ký (:8080 không phản hồi)";
+                        }
+                        else if (p.Busy && p.LastAgoSec >= 45)
+                        {
+                            effectiveStallReason = "Đang kẹt lệnh ký quá lâu (" + FormatAgo(p.LastAgoSec) + " chưa trả kết quả)";
+                        }
+                        else
+                        {
+                            effectiveStallReason = "Hàng đợi nhóm Q:" + p.GroupQueue + " nhưng " + FormatAgo(p.LastAgoSec) + " chưa ký xong bài nào";
+                        }
+                    }
 
                     var card = new Border
                     {
-                        Background = isStalled ? BrCardStall : BrCard,
-                        BorderBrush = isStalled
-                            ? new SolidColorBrush(Color.FromArgb(180, 248, 113, 113))
-                            : new SolidColorBrush(Color.FromArgb(55, 148, 163, 184)),
+                        Background = isBlocked ? BrCardBlocked : (isStalled ? BrCardStall : BrCard),
+                        Opacity = isPaused ? 0.58 : 1.0,
+                        BorderBrush = isBlocked
+                            ? new SolidColorBrush(Color.FromArgb(225, 249, 115, 22))
+                            : (isStalled
+                                ? new SolidColorBrush(Color.FromArgb(180, 248, 113, 113))
+                                : (isPaused
+                                    ? new SolidColorBrush(Color.FromArgb(95, 251, 191, 36))
+                                    : new SolidColorBrush(Color.FromArgb(55, 148, 163, 184)))),
                         BorderThickness = new Thickness(1),
                         CornerRadius = new CornerRadius(7),
                         Padding = new Thickness(7, 5, 7, 5),
-                        Margin = new Thickness(0, 0, 0, 4)
+                        Margin = new Thickness(0, 0, 0, 4),
+                        ToolTip = isBlocked
+                            ? ("⛔ HỆ THỐNG ĐÃ CHẶN GIAO JOB CHO " + p.Serial + "\nLỗi: " +
+                               (string.IsNullOrEmpty(p.ComplianceError) ? "Sai SPsignV2 / Shopee 3.64.48" : p.ComplianceError) +
+                               "\nYêu cầu bắt buộc: SPsignV2 + Shopee VN 3.64.48")
+                            : (isStalled
+                                ? ("⚠ MÁY ĐANG TREO: " + p.Serial + (string.IsNullOrEmpty(p.Url) ? "" : (" (" + p.Url + ")")) +
+                                   "\nNguyên nhân: " + effectiveStallReason +
+                                   (string.IsNullOrEmpty(p.LastProbeError) ? "" : ("\nMã lỗi probe: " + p.LastProbeError)))
+                                : null)
                     };
 
                     var g = new Grid();
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(165) });
-                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
-                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
-                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
-                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(86) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(66) });
                     g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
                     // Col 0: dot + model/serial + port
                     var c0 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    Brush dotBrush = isStalled ? BrRed : (isSlow ? BrAmber : (p.Busy ? BrGreen : BrCyan));
+                    Brush dotBrush = isPaused ? BrAmber : (isBlocked ? BrOrange : (isStalled ? BrRed : (isSlow ? BrAmber : (p.Busy ? BrGreen : BrCyan))));
                     c0.Children.Add(new Ellipse
                     {
                         Width = 8,
@@ -1179,24 +1392,49 @@ namespace PhoneSignWidget
                     Grid.SetColumn(c0, 0);
                     g.Children.Add(c0);
 
-                    // Col 1: Ok / Posts + %
+                    // Col 1: Ok / Posts + % (or Compliance Guard Error!)
                     var c1 = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                    double pct = p.Posts > 0 ? (p.OkPosts * 100.0 / p.Posts) : 100.0;
-                    c1.Children.Add(new TextBlock
+                    if (isBlocked)
                     {
-                        Text = string.Format("{0}/{1}", p.OkPosts, p.Posts),
-                        FontFamily = FontMono,
-                        FontWeight = FontWeights.SemiBold,
-                        FontSize = 11,
-                        Foreground = BrText
-                    });
-                    c1.Children.Add(new TextBlock
+                        string shortErr = string.IsNullOrEmpty(p.ComplianceError) ? "Sai bản App" : p.ComplianceError;
+                        if (shortErr.Length > 22) shortErr = shortErr.Substring(0, 21) + "…";
+                        c1.Children.Add(new TextBlock
+                        {
+                            Text = "⛔ CHẶN JOB",
+                            FontFamily = FontUi,
+                            FontWeight = FontWeights.Bold,
+                            FontSize = 10.5,
+                            Foreground = BrOrange
+                        });
+                        c1.Children.Add(new TextBlock
+                        {
+                            Text = shortErr,
+                            FontFamily = FontUi,
+                            FontWeight = FontWeights.SemiBold,
+                            FontSize = 9.2,
+                            Foreground = BrRed,
+                            TextTrimming = TextTrimming.CharacterEllipsis
+                        });
+                    }
+                    else
                     {
-                        Text = p.Posts > 0 ? string.Format("{0:0.0}% OK", pct) : "Sẵn sàng",
-                        FontFamily = FontMono,
-                        FontSize = 9.5,
-                        Foreground = pct >= 98.0 ? BrGreen : (pct >= 90.0 ? BrAmber : BrRed)
-                    });
+                        double pct = p.Posts > 0 ? (p.OkPosts * 100.0 / p.Posts) : 100.0;
+                        c1.Children.Add(new TextBlock
+                        {
+                            Text = string.Format("{0}/{1}", p.OkPosts, p.Posts),
+                            FontFamily = FontMono,
+                            FontWeight = FontWeights.SemiBold,
+                            FontSize = 11,
+                            Foreground = BrText
+                        });
+                        c1.Children.Add(new TextBlock
+                        {
+                            Text = p.Posts > 0 ? string.Format("{0:0.0}% OK", pct) : "Sẵn sàng",
+                            FontFamily = FontMono,
+                            FontSize = 9.5,
+                            Foreground = pct >= 98.0 ? BrGreen : (pct >= 90.0 ? BrAmber : BrRed)
+                        });
+                    }
                     Grid.SetColumn(c1, 1);
                     g.Children.Add(c1);
 
@@ -1234,24 +1472,61 @@ namespace PhoneSignWidget
                     Grid.SetColumn(c3, 3);
                     g.Children.Add(c3);
 
-                    // Col 4: Last ago
+                    // Col 4: Last ago (or Blocked)
                     var c4 = new TextBlock
                     {
-                        Text = isStalled ? ("!" + FormatAgo(p.LastAgoSec)) : FormatAgo(p.LastAgoSec),
+                        Text = isPaused ? "Ngắt" : (isBlocked ? "CHẶN" : (isStalled ? ("!" + FormatAgo(p.LastAgoSec)) : FormatAgo(p.LastAgoSec))),
                         FontFamily = FontMono,
-                        FontWeight = isStalled ? FontWeights.Bold : FontWeights.Normal,
+                        FontWeight = (isStalled || isBlocked) ? FontWeights.Bold : FontWeights.Normal,
                         FontSize = 11,
-                        Foreground = isStalled ? BrRed : (isSlow ? BrAmber : BrGreen),
+                        Foreground = isPaused ? BrAmber : (isBlocked ? BrOrange : (isStalled ? BrRed : (isSlow ? BrAmber : BrGreen))),
                         VerticalAlignment = VerticalAlignment.Center
                     };
                     Grid.SetColumn(c4, 4);
                     g.Children.Add(c4);
 
-                    // Col 5: Battery/Temp + Restart button
-                    var c5 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+                    // Col 5: Enable / Disable toggle pill button
+                    var c5Toggle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+                    if (!string.IsNullOrEmpty(p.Serial))
+                    {
+                        string serialToggle = p.Serial;
+                        bool nextState = !p.Selected;
+                        bool togglingNow = _togglingSerials.Contains(serialToggle);
+                        var btnToggle = new Button
+                        {
+                            Content = togglingNow ? "⏳" : (p.Selected ? "● BẬT" : "○ TẮT"),
+                            ToolTip = p.Selected
+                                ? ("Bấm để TẠM NGẮT " + serialToggle + " khỏi PhoneSign (dừng mở Shopee)")
+                                : ("Bấm để KÍCH HOẠT lại " + serialToggle + " vào dàn ký"),
+                            FontFamily = FontUi,
+                            FontWeight = FontWeights.Bold,
+                            FontSize = 9.5,
+                            Width = 52,
+                            Height = 20,
+                            Foreground = p.Selected ? BrGreen : BrAmber,
+                            Background = p.Selected
+                                ? new SolidColorBrush(Color.FromArgb(42, 34, 197, 94))
+                                : new SolidColorBrush(Color.FromArgb(42, 245, 158, 11)),
+                            BorderBrush = p.Selected
+                                ? new SolidColorBrush(Color.FromArgb(130, 34, 197, 94))
+                                : new SolidColorBrush(Color.FromArgb(130, 245, 158, 11)),
+                            BorderThickness = new Thickness(1),
+                            Padding = new Thickness(0),
+                            Cursor = Cursors.Hand,
+                            Focusable = false,
+                            IsEnabled = !togglingNow
+                        };
+                        btnToggle.Click += (s, e) => TogglePhoneEnabledAsync(serialToggle, nextState, btnToggle);
+                        c5Toggle.Children.Add(btnToggle);
+                    }
+                    Grid.SetColumn(c5Toggle, 5);
+                    g.Children.Add(c5Toggle);
+
+                    // Col 6: Battery/Temp + Restart button
+                    var c6 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
                     string btStr = (p.BatteryLevel >= 0 ? (p.BatteryLevel + "%") : "--") +
                                    (p.TempC >= 0 ? string.Format(" {0:0.0}°", p.TempC) : "");
-                    c5.Children.Add(new TextBlock
+                    c6.Children.Add(new TextBlock
                     {
                         Text = btStr,
                         FontFamily = FontMono,
@@ -1261,28 +1536,75 @@ namespace PhoneSignWidget
                         Margin = new Thickness(0, 0, 4, 0)
                     });
 
-                    if (_hasLocalAdb && !string.IsNullOrEmpty(p.Serial))
+                    if (!isPaused && !string.IsNullOrEmpty(p.Serial))
                     {
                         string serialCopy = p.Serial;
                         var btnRestart = new Button
                         {
                             Content = _restartingSerials.Contains(serialCopy) ? "⏳" : "🔄",
-                            ToolTip = "Đá & mở lại Shopee trên " + serialCopy + " (khi máy bị treo safemode)",
+                            ToolTip = "Đá & mở lại Shopee trên " + serialCopy,
                             FontSize = 10.5,
                             Foreground = isStalled ? BrRed : BrMuted,
                             Background = isStalled ? new SolidColorBrush(Color.FromArgb(65, 248, 113, 113)) : Brushes.Transparent,
                             BorderThickness = new Thickness(0),
-                            Padding = new Thickness(4, 1, 4, 1),
+                            Padding = new Thickness(3, 1, 3, 1),
                             Cursor = Cursors.Hand,
                             Focusable = false
                         };
                         btnRestart.Click += (s, e) => RestartShopeeOnPhoneAsync(serialCopy, btnRestart);
-                        c5.Children.Add(btnRestart);
+                        c6.Children.Add(btnRestart);
                     }
-                    Grid.SetColumn(c5, 5);
-                    g.Children.Add(c5);
+                    Grid.SetColumn(c6, 6);
+                    g.Children.Add(c6);
 
-                    card.Child = g;
+                    if (isBlocked)
+                    {
+                        var wrap = new StackPanel();
+                        wrap.Children.Add(g);
+                        wrap.Children.Add(new Border
+                        {
+                            Background = new SolidColorBrush(Color.FromArgb(95, 220, 38, 38)),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(6, 2, 6, 2),
+                            Margin = new Thickness(0, 4, 0, 0),
+                            Child = new TextBlock
+                            {
+                                Text = "⛔ ĐÃ CHẶN GIAO JOB: " + (string.IsNullOrEmpty(p.ComplianceError) ? "Sai SPsignV2 / Shopee 3.64.48" : p.ComplianceError),
+                                FontFamily = FontUi,
+                                FontWeight = FontWeights.SemiBold,
+                                FontSize = 10,
+                                Foreground = new SolidColorBrush(Color.FromRgb(254, 202, 202)),
+                                TextWrapping = TextWrapping.Wrap
+                            }
+                        });
+                        card.Child = wrap;
+                    }
+                    else if (isStalled && !string.IsNullOrEmpty(effectiveStallReason))
+                    {
+                        var wrap = new StackPanel();
+                        wrap.Children.Add(g);
+                        wrap.Children.Add(new Border
+                        {
+                            Background = new SolidColorBrush(Color.FromArgb(85, 185, 28, 28)),
+                            CornerRadius = new CornerRadius(4),
+                            Padding = new Thickness(6, 2, 6, 2),
+                            Margin = new Thickness(0, 4, 0, 0),
+                            Child = new TextBlock
+                            {
+                                Text = "⚠ TREO: " + effectiveStallReason,
+                                FontFamily = FontUi,
+                                FontWeight = FontWeights.SemiBold,
+                                FontSize = 10,
+                                Foreground = new SolidColorBrush(Color.FromRgb(254, 226, 226)),
+                                TextWrapping = TextWrapping.Wrap
+                            }
+                        });
+                        card.Child = wrap;
+                    }
+                    else
+                    {
+                        card.Child = g;
+                    }
                     _phonesContainer.Children.Add(card);
                 }
             }

@@ -2,6 +2,7 @@
 chcp 65001 >nul
 title Shopee Video Uploader
 cd /d "%~dp0"
+if exist "src\utils\disable-quickedit.ps1" powershell -NoProfile -ExecutionPolicy Bypass -File "src\utils\disable-quickedit.ps1" >nul 2>&1
 if not exist .env copy .env.example .env
 
 :: Tu dong cai dat thu vien node_modules neu tai code moi tu GitHub ve ma chua co node_modules
