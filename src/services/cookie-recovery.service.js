@@ -103,10 +103,27 @@ function extractCookieIdentifiers(cookieInput) {
 function isCookieDeadError(errMsg = '') {
   if (!errMsg) return false;
   const lower = String(errMsg).toLowerCase();
+  // Ưu tiên kết quả đã kiểm tra thực tế qua 3 API Shopee (video-cart-check.service.js)
+  if (lower.includes('cookie chết')) return true;
+  if (
+    lower.includes('cấm đăng video') ||
+    lower.includes('khóa giỏ') ||
+    lower.includes('cookie & giỏ vẫn ok')
+  ) {
+    return false;
+  }
   // Lỗi 418 trên Shopee (error=90309999) là dính Captcha kéo hình (shopee.ph/verify/captcha),
   // không phải lỗi hết hạn Cookie thông thường mà Lớp 1 (GET user/detail) có thể tự làm mới.
   if (lower.includes('418')) return false;
   if (lower.includes('400002') || lower.includes('daily upload limit')) return false;
+  if (
+    lower.includes('8300050') ||
+    lower.includes('error_perms') ||
+    lower.includes('98000074') ||
+    lower.includes('errorillegaluserstate')
+  ) {
+    return false;
+  }
   if (
     lower.includes('econnrefused') ||
     lower.includes('econnreset') ||

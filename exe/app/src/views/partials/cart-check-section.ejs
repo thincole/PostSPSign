@@ -1,0 +1,194 @@
+<style>
+  .cart-check-info-box {
+    background: linear-gradient(135deg, #fdf4ff 0%, #f5f3ff 100%);
+    border: 1px solid #e9d5ff;
+    border-radius: 10px;
+    padding: 14px 18px;
+  }
+  .cart-check-info-title {
+    color: #7e22ce;
+    font-weight: 700;
+    font-size: 0.92rem;
+    margin-bottom: 6px;
+  }
+  .cart-check-info-box ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.83rem;
+    color: #374151;
+    line-height: 1.65;
+  }
+  .cart-check-textarea {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.82rem;
+    min-height: 165px;
+    line-height: 1.5;
+  }
+  .cart-stat-pill {
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+    border: 1.5px solid transparent;
+    font-size: 0.82rem;
+    padding: 6px 12px;
+  }
+  .cart-stat-pill.active-filter {
+    border-color: #212529;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h2 class="mb-0" style="font-size: 1.15rem; font-weight: 700; color: #2d3748; padding-bottom: 8px; border-bottom: 2px solid var(--primary); display: inline-block;">
+    <i class="bi bi-bag-check-fill me-2 text-danger"></i>Check Giỏ — Kiểm Tra Affiliate &amp; Quyền Đăng Video
+  </h2>
+  <span class="text-muted small">Kiểm tra kênh còn chức năng gắn sản phẩm (giỏ hàng) &amp; có bị cấm đăng video hay không</span>
+</div>
+
+<div class="card border mb-3">
+  <div class="card-body">
+    <div class="row g-3 align-items-end mb-3">
+      <div class="col-md-4 col-lg-3">
+        <label class="form-label fw-semibold mb-1" for="cartCheckCountry">
+          <i class="bi bi-globe-asia-australia me-1 text-danger"></i>Quốc gia / Server Shopee:
+        </label>
+        <select class="form-select form-select-sm fw-semibold" id="cartCheckCountry">
+          <option value="vn">🇻🇳 VN — Việt Nam</option>
+          <option value="ph" selected>🇵🇭 PH — Philippines</option>
+          <option value="tw">🇹🇼 TW — Taiwan</option>
+          <option value="th">🇹🇭 TH — Thailand</option>
+          <option value="my">🇲🇾 MY — Malaysia</option>
+          <option value="id">🇮🇩 ID — Indonesia</option>
+          <option value="sg">🇸🇬 SG — Singapore</option>
+          <option value="br">🇧🇷 BR — Brazil</option>
+          <option value="mx">🇲🇽 MX — México</option>
+          <option value="ar">🇦🇷 AR — Argentina</option>
+        </select>
+      </div>
+      <div class="col-md-8 col-lg-9 d-flex flex-wrap gap-2 justify-content-md-end">
+        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" onclick="loadToolUsersIntoCartCheck('all')"
+          title="Kiểm tra trực tiếp toàn bộ tài khoản trong tab Quản Lý Người Dùng theo quốc gia đang chọn">
+          <i class="bi bi-people-fill me-1"></i>Quét toàn bộ TK trong tool (theo QG)
+        </button>
+        <button type="button" class="btn btn-outline-success btn-sm" onclick="loadToolUsersIntoCartCheck('active')"
+          title="Chỉ quét các TK đang bật Kích hoạt trong tool">
+          <i class="bi bi-check-circle me-1"></i>Chỉ TK Active
+        </button>
+        <button type="button" class="btn btn-outline-warning text-dark btn-sm" onclick="loadToolUsersIntoCartCheck('inactive')"
+          title="Chỉ quét các TK đang tắt Kích hoạt trong tool">
+          <i class="bi bi-pause-circle me-1"></i>Chỉ TK không Active
+        </button>
+      </div>
+    </div>
+
+    <div class="cart-check-info-box mb-3">
+      <div class="cart-check-info-title">
+        <i class="bi bi-info-circle-fill me-1"></i>Thông tin chức năng
+      </div>
+      <ul>
+        <li>Kiểm tra kênh đã mở tính năng <strong>gắn sản phẩm affiliate (giỏ hàng)</strong> chưa</li>
+        <li>Nhập <strong>link profile Shopee</strong> (hỗ trợ link rút gọn <code>shp.ee</code>, <code>universal-link</code>, <code>shopee.*/profile/ID</code>) <strong>hoặc username thuần</strong> — mỗi dòng một mục, có thể trộn lẫn</li>
+        <li>Hiển thị thông tin chi tiết: <strong>username, followers, following, likes</strong></li>
+        <li>Hỗ trợ tất cả server: <strong>VN, PH, TW, TH, MY, ID</strong> (và SG, BR, MX, AR) — không cần cookie hay điện thoại ký</li>
+        <li>Kết quả hiển thị rõ trạng thái <strong>"Đã mở"</strong> hoặc <strong>"Chưa mở"</strong> tính năng</li>
+        <li>Kiểm tra kênh có bị <strong>cấm đăng video</strong> không (<strong>⚠️ Còn giỏ nhưng bị cấm đăng</strong>)</li>
+        <li><strong>Ví dụ:</strong> <code>https://vn.shp.ee/oasn673?smtt=0.0.9</code> · <code>https://shopee.vn/profile/315928128</code> · <code>anhhng600</code></li>
+      </ul>
+    </div>
+
+    <div class="mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <label class="form-label fw-semibold mb-0" for="cartCheckInput">
+        <i class="bi bi-link-45deg me-1"></i>Profile Links hoặc Username (mỗi dòng một mục):
+      </label>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-light text-dark border" id="cartCheckLineCount">0 mục</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="clearCartCheckInput()">
+          <i class="bi bi-eraser me-1"></i>Xóa ô nhập
+        </button>
+      </div>
+    </div>
+
+    <textarea class="form-control cart-check-textarea mb-3" id="cartCheckInput"
+      placeholder="Nhập link profile HOẶC username cần kiểm tra...&#10;Mỗi dòng một mục, có thể trộn lẫn link và username&#10;VD link rút gọn: https://vn.shp.ee/oasn673?smtt=0.0.9&#10;VD link profile: https://shopee.vn/profile/315928128&#10;VD username: robinethel"></textarea>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-danger fw-semibold px-4" id="btnStartCartTabCheck" onclick="startCartTabCheck()">
+          <i class="bi bi-search me-1"></i>Kiểm tra Giỏ / Affiliate
+        </button>
+        <button type="button" class="btn btn-outline-danger d-none" id="btnStopCartTabCheck" onclick="stopCartTabCheck()">
+          <i class="bi bi-stop-circle me-1"></i>Dừng
+        </button>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-primary btn-sm" id="btnCopyCartTabResults" onclick="copyCartTabResults()" disabled>
+          <i class="bi bi-clipboard me-1"></i>Copy Username (theo bộ lọc)
+        </button>
+        <button type="button" class="btn btn-outline-success btn-sm" id="btnExportCartTabCsv" onclick="exportCartTabCsv()" disabled>
+          <i class="bi bi-file-earmark-spreadsheet me-1"></i>Xuất CSV
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border" id="cartCheckResultCard">
+  <div class="card-body">
+    <div class="mb-3 d-none" id="cartCheckProgressWrap">
+      <div class="d-flex justify-content-between small text-muted mb-1">
+        <span id="cartCheckProgressLabel">Đang chuẩn bị...</span>
+        <span id="cartCheckProgressPct">0%</span>
+      </div>
+      <div class="progress" style="height: 8px;">
+        <div class="progress-bar progress-bar-striped progress-bar-animated bg-danger" id="cartCheckProgressBar" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div class="d-flex flex-wrap gap-2" id="cartCheckFilterBar">
+        <span class="badge bg-dark cart-stat-pill active-filter" data-filter="all" onclick="setCartTabFilter('all', this)">
+          Tất cả: <span id="ctStatAll">0</span>
+        </span>
+        <span class="badge bg-success cart-stat-pill" data-filter="OPEN_OK" onclick="setCartTabFilter('OPEN_OK', this)">
+          ✅ Đã mở: <span id="ctStatOpenOk">0</span>
+        </span>
+        <span class="badge bg-warning text-dark cart-stat-pill" data-filter="OPEN_BANNED" onclick="setCartTabFilter('OPEN_BANNED', this)">
+          ⚠️ Còn giỏ nhưng bị cấm đăng: <span id="ctStatOpenBanned">0</span>
+        </span>
+        <span class="badge bg-danger cart-stat-pill" data-filter="CLOSED" onclick="setCartTabFilter('CLOSED', this)">
+          ❌ Chưa mở: <span id="ctStatClosed">0</span>
+        </span>
+        <span class="badge bg-secondary cart-stat-pill" data-filter="OTHER" onclick="setCartTabFilter('OTHER', this)">
+          Không thấy / Lỗi: <span id="ctStatOther">0</span>
+        </span>
+      </div>
+      <div class="input-group input-group-sm" style="max-width: 240px;">
+        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+        <input type="text" class="form-control" id="cartCheckSearchInput" placeholder="Lọc kết quả..." oninput="renderCartTabTable()">
+      </div>
+    </div>
+
+    <div class="table-responsive border rounded" style="max-height: 520px;">
+      <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.83rem;">
+        <thead class="table-light sticky-top">
+          <tr>
+            <th style="width:44px">#</th>
+            <th style="width:190px">Username / Kênh</th>
+            <th style="width:125px">UID</th>
+            <th style="width:65px">QG</th>
+            <th style="width:90px" class="text-end">Followers</th>
+            <th style="width:85px" class="text-end">Following</th>
+            <th style="width:90px" class="text-end">Likes</th>
+            <th style="width:230px">Trạng thái giỏ &amp; Đăng video</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="cartCheckTableBody">
+          <tr>
+            <td colspan="9" class="text-center text-muted py-4">Nhập danh sách Link Profile / Username ở trên hoặc bấm "Quét toàn bộ TK trong tool" để kiểm tra.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

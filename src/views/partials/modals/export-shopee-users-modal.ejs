@@ -1,0 +1,98 @@
+<div class="modal fade" id="exportShopeeUsersModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-person-lines-fill me-2 text-info"></i>Xuất User (Username Tài Khoản Shopee)</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="exportShopeeUserCountry">Bộ lọc theo quốc gia</label>
+                        <select class="form-select form-select-sm" id="exportShopeeUserCountry" onchange="updateExportShopeeUsersPreview()">
+                            <option value="all">🌍 Tất cả quốc gia</option>
+                            <option value="vn">🇻🇳 Việt Nam (vn)</option>
+                            <option value="ph">🇵🇭 Philippines (ph)</option>
+                            <option value="my">🇲🇾 Malaysia (my)</option>
+                            <option value="id">🇮🇩 Indonesia (id)</option>
+                            <option value="th">🇹🇭 Thái Lan (th)</option>
+                            <option value="tw">🇹🇼 Đài Loan (tw)</option>
+                            <option value="sg">🇸🇬 Singapore (sg)</option>
+                            <option value="br">🇧🇷 Brazil (br)</option>
+                            <option value="ar">🇦🇷 Argentina (ar)</option>
+                            <option value="mx">🇲🇽 México (mx)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold d-block">Trạng thái kích hoạt</label>
+                        <div class="d-flex gap-3 flex-wrap pt-1">
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="exportShopeeUserActive" id="exportSpUserActiveAll" value="all" checked onchange="updateExportShopeeUsersPreview()">
+                                <label class="form-check-label" for="exportSpUserActiveAll">Tất cả</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="exportShopeeUserActive" id="exportSpUserActiveOnly" value="active" onchange="updateExportShopeeUsersPreview()">
+                                <label class="form-check-label" for="exportSpUserActiveOnly">Đang kích hoạt</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="radio" name="exportShopeeUserActive" id="exportSpUserInactiveOnly" value="inactive" onchange="updateExportShopeeUsersPreview()">
+                                <label class="form-check-label" for="exportSpUserInactiveOnly">Không kích hoạt</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded border bg-light mb-3">
+                    <div class="small">
+                        <span class="fw-semibold" id="exportSpUserSummaryText">Đã có User Shopee: 0 / 0 TK</span>
+                        <span class="text-muted ms-2" id="exportSpUserMissingHint"></span>
+                    </div>
+                    <div class="d-flex gap-2 align-items-center">
+                        <div class="form-check form-check-inline mb-0 small">
+                            <input class="form-check-input" type="checkbox" id="exportSpUserIncludeLocalName" onchange="updateExportShopeeUsersPreview()">
+                            <label class="form-check-label" for="exportSpUserIncludeLocalName">Kèm tên QL (Tên|User)</label>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" id="btnBatchFetchShopeeUsers" onclick="startBatchFetchShopeeUsers(this)">
+                            <i class="bi bi-cloud-download me-1"></i>Lấy User Shopee còn thiếu
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btnStopBatchFetchShopeeUsers" onclick="stopBatchFetchShopeeUsers()">
+                            <i class="bi bi-stop-circle me-1"></i>Dừng
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mb-3 d-none" id="exportSpUserProgressWrap">
+                    <div class="d-flex justify-content-between small text-muted mb-1">
+                        <span id="exportSpUserProgressLabel">Đang lấy User Shopee...</span>
+                        <span id="exportSpUserProgressPct">0%</span>
+                    </div>
+                    <div class="progress" style="height: 7px;">
+                        <div class="progress-bar progress-bar-striped progress-bar-animated bg-info" id="exportSpUserProgressBar" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="mb-1 d-flex justify-content-between align-items-center">
+                    <label class="form-label fw-semibold mb-0" for="exportShopeeUsersPreview">Xem trước (mỗi User Shopee 1 dòng)</label>
+                    <span class="badge bg-info text-dark" id="exportShopeeUsersCountBadge">0 User Shopee</span>
+                </div>
+                <textarea class="form-control form-control-sm font-monospace" id="exportShopeeUsersPreview" rows="10" readonly
+                    placeholder="Chưa có User Shopee nào khớp bộ lọc — bấm 'Lấy User Shopee còn thiếu' để tự động lấy từ cookie..."
+                    style="font-size:0.82rem; background:#f8f9fa; resize:vertical;"></textarea>
+            </div>
+            <div class="modal-footer justify-content-between flex-wrap gap-2">
+                <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark" id="btnSendShopeeUsersToCartCheck" onclick="sendExportedShopeeUsersToCartCheck()" disabled>
+                    <i class="bi bi-bag-check-fill me-1"></i>Đưa sang Check giỏ →
+                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnCopyExportShopeeUsers" onclick="copyExportedShopeeUsers()" disabled>
+                        <i class="bi bi-clipboard me-1"></i>Copy Danh Sách
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm" id="btnDownloadExportShopeeUsers" onclick="downloadExportedShopeeUsers()" disabled>
+                        <i class="bi bi-download me-1"></i>Tải file .TXT
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

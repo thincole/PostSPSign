@@ -7,6 +7,7 @@ const Thread = require('../models/thread.model');
 const Config = require('../models/config.model');
 const adbService = require('../services/adb.service');
 const cookieRecoveryService = require('../services/cookie-recovery.service');
+const videoCartCheckService = require('../services/video-cart-check.service');
 
 // Helper tự động đổi sang Proxy sống mới khi phát hiện Proxy cũ chết hẳn
 async function rotateThreadProxy(threadId, reason = '', excludeHost = '') {
@@ -86,6 +87,9 @@ const initJobs = () => {
   const activeThreadIds = new Set();
   const consecutiveFailures = new Map(); // Theo dõi số lần lỗi liên tiếp của từng luồng
   const captcha418Streak = new Map();    // Theo dõi chuỗi dính Captcha 418 liên tiếp để tự đổi proxy + nghỉ nguội trước khi tạm dừng
+  const autoCookieStreak = new Map();    // Chặn vòng lặp vô hạn Auto-Cookie (mở APTMBrowser liên tục) trên cùng 1 luồng
+  const MAX_AUTO_COOKIE_STREAK = 2;
+  const AUTO_COOKIE_WINDOW_MS = 10 * 60 * 1000;
   let maxConcurrent = 60; // Điều tiết theo số máy ký để tránh dồn hàng trăm request vào hàng đợi Gateway gây timeout
   let lastBatchLaunchAt = 0;
   const BATCH_SIZE = 15;          // Mỗi lô gồm 15 luồng
@@ -245,6 +249,7 @@ const initJobs = () => {
               // Reset bộ đếm lỗi của luồng khi post thành công
               consecutiveFailures.delete(t.id);
               captcha418Streak.delete(t.id);
+              autoCookieStreak.delete(t.id);
 
               // Xóa lỗi cũ của luồng
               await new Promise((res, rej) =>
@@ -295,9 +300,36 @@ const initJobs = () => {
                 errMsg = errMsg.substring(0, 200);
               }
 
-              // KIỂM TRA LỖI COOKIE HẾT HẠN -> TỰ ĐỘNG KHÔI PHỤC QUA LỚP 1 (SILENT REFRESH) & LỚP 3 (APTMBROWSER)
-              if (cookieRecoveryService.isCookieDeadError(errMsg)) {
-                console.log(`🔑 [Auto-Cookie] Phát hiện luồng #${t.id} (${t.username}) lỗi Cookie (${errMsg}) -> Đang tự động khôi phục...`);
+              // Auto-Cookie đã tắt mặc định để không tự bật profile APTMBrowser (bật lại bằng env ENABLE_AUTO_COOKIE=1)
+              const AUTO_COOKIE_ENABLED = process.env.ENABLE_AUTO_COOKIE === '1';
+              if (AUTO_COOKIE_ENABLED && cookieRecoveryService.isCookieDeadError(errMsg)) {
+                const nowMs = Date.now();
+                const prevRec = autoCookieStreak.get(t.id);
+                const cookieTries =
+                  prevRec && (nowMs - prevRec.lastAt) <= AUTO_COOKIE_WINDOW_MS
+                    ? prevRec.count
+                    : 0;
+                if (cookieTries >= MAX_AUTO_COOKIE_STREAK) {
+                  autoCookieStreak.delete(t.id);
+                  consecutiveFailures.delete(t.id);
+                  const loopMsg = `Auto-Cookie đã thử ${MAX_AUTO_COOKIE_STREAK} lần liên tiếp nhưng vẫn lỗi (${errMsg}) — đã tạm dừng để tránh mở APTMBrowser lặp lại`;
+                  console.log(`⛔ [Auto-Cookie] Luồng #${t.id} (${t.username}): ${loopMsg}`);
+                  await Promise.all([
+                    VideoTask.updateStatus(task.id, 'pending', { error: null }),
+                    Log.create({
+                      username: t.username,
+                      status: 'error',
+                      error: loopMsg,
+                      failed_function: uploadErr?.failedFunction || 'uploadShopeeVideo'
+                    }),
+                    new Promise((res, rej) =>
+                      db.run("UPDATE threads SET error = ?, status = 'paused' WHERE id = ?", [loopMsg, t.id], err => err ? rej(err) : res())
+                    )
+                  ]);
+                  return;
+                }
+                autoCookieStreak.set(t.id, { count: cookieTries + 1, lastAt: nowMs });
+                console.log(`🔑 [Auto-Cookie] Phát hiện luồng #${t.id} (${t.username}) lỗi Cookie (${errMsg}) -> Đang tự động khôi phục (lần ${cookieTries + 1}/${MAX_AUTO_COOKIE_STREAK})...`);
                 const recoveryRes = await cookieRecoveryService.recoverThreadCookie(t.id, {
                   forceAptmBrowser: false,
                   autoStart: true
@@ -382,8 +414,9 @@ const initJobs = () => {
                   return;
                 }
                 captcha418Streak.delete(t.id);
-                errMsg = 'Dính Captcha 418 liên tiếp (3 lần) — thử đổi proxy/nghỉ thêm hoặc mở APTMBrowser kiểm tra';
-                await Promise.all([
+                const diag418 = await videoCartCheckService.diagnoseThreadError(t, 'Captcha 418');
+                errMsg = diag418.message;
+                const tasks418 = [
                   VideoTask.updateStatus(task.id, 'pending', { error: null }),
                   Log.create({
                     username: t.username,
@@ -394,7 +427,20 @@ const initJobs = () => {
                   new Promise((res, rej) =>
                     db.run("UPDATE threads SET error = ?, status = 'paused' WHERE id = ?", [errMsg, t.id], err => err ? rej(err) : res())
                   )
-                ]);
+                ];
+                if (diag418.shouldDeactivate && t.user_id) {
+                  tasks418.push(
+                    new Promise((res, rej) =>
+                      db.run("UPDATE users SET is_active = 0 WHERE id = ?", [t.user_id], err => {
+                        if (!err) {
+                          console.log(`⛔ [Auto-Deactivate] Đã tự tắt kích hoạt tài khoản ${t.username} (#${t.user_id}) — ${diag418.category}`);
+                        }
+                        return err ? rej(err) : res();
+                      })
+                    )
+                  );
+                }
+                await Promise.all(tasks418);
                 return;
               }
               const isIllegalUserState =
@@ -405,9 +451,9 @@ const initJobs = () => {
                 String(errMsg).includes('ERROR_PERMS') ||
                 isIllegalUserState;
               if (isPermOrBannedErr) {
-                errMsg = isIllegalUserState
-                  ? 'Lỗi 98000074 (ErrorIllegalUserState): Tài khoản Shopee đang bị hạn chế/khóa trạng thái — Đã tạm dừng, tắt kích hoạt TK & giữ nguyên video chờ'
-                  : 'Lỗi 8300050 (ERROR_PERMS): Tài khoản mất quyền đăng Video hoặc Cookie hết hạn — Đã tạm dừng & giữ nguyên video chờ';
+                const triggerCode = isIllegalUserState ? '98000074' : '8300050';
+                const diagPerm = await videoCartCheckService.diagnoseThreadError(t, triggerCode);
+                errMsg = diagPerm.message;
                 consecutiveFailures.delete(t.id);
                 const permTasks = [
                   VideoTask.updateStatus(task.id, 'pending', { error: null }),
@@ -421,12 +467,12 @@ const initJobs = () => {
                     db.run("UPDATE threads SET error = ?, status = 'paused' WHERE id = ?", [errMsg, t.id], err => err ? rej(err) : res())
                   )
                 ];
-                if (isIllegalUserState && t.user_id) {
+                if (diagPerm.shouldDeactivate && t.user_id) {
                   permTasks.push(
                     new Promise((res, rej) =>
                       db.run("UPDATE users SET is_active = 0 WHERE id = ?", [t.user_id], err => {
                         if (!err) {
-                          console.log(`⛔ [Auto-Deactivate] Đã tự tắt kích hoạt tài khoản ${t.username} (#${t.user_id}) do lỗi 98000074`);
+                          console.log(`⛔ [Auto-Deactivate] Đã tự tắt kích hoạt tài khoản ${t.username} (#${t.user_id}) do ${triggerCode} (${diagPerm.category})`);
                         }
                         return err ? rej(err) : res();
                       })
@@ -434,6 +480,23 @@ const initJobs = () => {
                   );
                 }
                 await Promise.all(permTasks);
+                return;
+              }
+              if (isCookieErr) {
+                const cookiePauseMsg = `Cookie chết (${errMsg}) — Lấy lại Cookie mới rồi chạy lại`;
+                consecutiveFailures.delete(t.id);
+                await Promise.all([
+                  VideoTask.updateStatus(task.id, 'pending', { error: null }),
+                  Log.create({
+                    username: t.username,
+                    status: 'error',
+                    error: cookiePauseMsg,
+                    failed_function: uploadErr?.failedFunction || 'uploadShopeeVideo'
+                  }),
+                  new Promise((res, rej) =>
+                    db.run("UPDATE threads SET error = ?, status = 'paused' WHERE id = ?", [cookiePauseMsg, t.id], err => err ? rej(err) : res())
+                  )
+                ]);
                 return;
               }
               const isPhoneGatewayErr =

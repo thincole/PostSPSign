@@ -5,14 +5,14 @@
       "videoFolder": "Y:\\VN",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "VN",
-      "maxVideosPerAccount": "40",
+      "maxVideosPerAccount": "45",
       "isAigc": true
     },
     "ph": {
-      "videoFolder": "F:/Video AI/PH/MuseAI",
+      "videoFolder": "D:\\PH\\06-12-2026",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "PH",
-      "maxVideosPerAccount": "20",
+      "maxVideosPerAccount": "55",
       "isAigc": true
     },
     "id": {

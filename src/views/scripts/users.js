@@ -1538,6 +1538,7 @@ function updateShopeeUsernameCellUI(userId, shopeeUsername) {
   const val = String(shopeeUsername || '').trim();
   if (row) {
     row.dataset.shopeeUsername = val.toLowerCase();
+    row.dataset.shopeeUsernameRaw = val;
   }
   if (!cell || !val) return;
 
@@ -1602,6 +1603,328 @@ async function fetchShopeeUsername(userId, btn) {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
   }
+}
+
+// ==================== XUẤT USER (USER SHOPEE) + LẤY HÀNG LOẠT ====================
+let _exportSpUserPollTimer = null;
+let _exportSpUserNextIdx = 0;
+
+function _getRowShopeeUsernameRaw(row) {
+  const fromAttr = (row.dataset.shopeeUsernameRaw || '').trim();
+  if (fromAttr) return fromAttr;
+  const pill = row.querySelector('.shopee-user-pill');
+  if (pill) {
+    const pVal = (pill.getAttribute('data-shopee-user') || pill.querySelector('.shopee-user-text')?.textContent || '').trim();
+    if (pVal) return pVal;
+  }
+  return '';
+}
+
+function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', includeLocal = false) {
+  const rows = document.querySelectorAll('#userTableBody tr.user-row');
+  const lines = [];
+  const rawShopeeUsers = [];
+  let matchedRows = 0;
+  let missingIds = [];
+
+  rows.forEach((row) => {
+    const country = (row.dataset.country || 'vn').toLowerCase();
+    const activeSwitch = row.querySelector('.user-active-switch');
+    const isActive = activeSwitch ? activeSwitch.checked : true;
+    if (countryFilter !== 'all' && country !== countryFilter) return;
+    if (activeFilter === 'active' && !isActive) return;
+    if (activeFilter === 'inactive' && isActive) return;
+
+    matchedRows++;
+    const spUser = _getRowShopeeUsernameRaw(row);
+    const localName = (row.dataset.usernameRaw || row.querySelector('td:nth-child(3) strong')?.textContent || '').trim();
+    if (spUser) {
+      rawShopeeUsers.push(spUser);
+      lines.push(includeLocal && localName ? `${localName}|${spUser}` : spUser);
+    } else {
+      const uid = parseInt(row.dataset.userId || '0', 10);
+      if (uid > 0) missingIds.push(uid);
+    }
+  });
+
+  return { lines, rawShopeeUsers, matchedRows, missingIds };
+}
+
+function showExportShopeeUsersModal() {
+  const countrySelect = document.getElementById('exportShopeeUserCountry');
+  if (countrySelect) {
+    const counts = { all: 0 };
+    const hasSp = { all: 0 };
+    document.querySelectorAll('#userTableBody tr.user-row').forEach((row) => {
+      const c = (row.dataset.country || 'vn').toLowerCase();
+      const sp = _getRowShopeeUsernameRaw(row);
+      counts.all++;
+      counts[c] = (counts[c] || 0) + 1;
+      if (sp) {
+        hasSp.all++;
+        hasSp[c] = (hasSp[c] || 0) + 1;
+      }
+    });
+
+    const pageCountryFilter = document.getElementById('userCountryFilter');
+    const prevValue = pageCountryFilter ? pageCountryFilter.value : 'all';
+    const knownCodes = Object.keys(EXPORT_USERNAME_COUNTRY_LABELS);
+    const extraCodes = Object.keys(counts).filter((c) => !knownCodes.includes(c));
+    const orderedCodes = [...knownCodes, ...extraCodes];
+
+    countrySelect.innerHTML = '';
+    orderedCodes.forEach((code) => {
+      const cnt = counts[code] || 0;
+      if (code !== 'all' && cnt === 0 && !knownCodes.includes(code)) return;
+      const opt = document.createElement('option');
+      opt.value = code;
+      const baseLabel = EXPORT_USERNAME_COUNTRY_LABELS[code] || code.toUpperCase();
+      opt.textContent = `${baseLabel} (${hasSp[code] || 0}/${cnt} có User)`;
+      countrySelect.appendChild(opt);
+    });
+    countrySelect.value = orderedCodes.includes(prevValue) ? prevValue : 'all';
+  }
+
+  updateExportShopeeUsersPreview();
+  const modalEl = document.getElementById('exportShopeeUsersModal');
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+}
+
+function updateExportShopeeUsersPreview() {
+  const countryEl = document.getElementById('exportShopeeUserCountry');
+  const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
+  const previewEl = document.getElementById('exportShopeeUsersPreview');
+  const badgeEl = document.getElementById('exportShopeeUsersCountBadge');
+  const summaryEl = document.getElementById('exportSpUserSummaryText');
+  const missingHintEl = document.getElementById('exportSpUserMissingHint');
+  const fetchBtn = document.getElementById('btnBatchFetchShopeeUsers');
+  const copyBtn = document.getElementById('btnCopyExportShopeeUsers');
+  const dlBtn = document.getElementById('btnDownloadExportShopeeUsers');
+  const sendCartBtn = document.getElementById('btnSendShopeeUsersToCartCheck');
+
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'all';
+  const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal);
+
+  if (summaryEl) {
+    summaryEl.textContent = `Đã có User Shopee: ${info.rawShopeeUsers.length} / ${info.matchedRows} TK`;
+  }
+  if (missingHintEl) {
+    missingHintEl.textContent = info.missingIds.length > 0
+      ? `(còn ${info.missingIds.length} TK chưa lấy)`
+      : (info.matchedRows > 0 ? '✅ Đã lấy đủ 100%' : '');
+  }
+  if (fetchBtn && !fetchBtn.dataset.running) {
+    fetchBtn.disabled = info.missingIds.length === 0;
+    fetchBtn.innerHTML = info.missingIds.length > 0
+      ? `<i class="bi bi-cloud-download me-1"></i>Lấy User còn thiếu (${info.missingIds.length})`
+      : `<i class="bi bi-check2-circle me-1"></i>Đã lấy đủ`;
+  }
+  if (badgeEl) {
+    badgeEl.textContent = `${info.lines.length} User Shopee`;
+    badgeEl.className = info.lines.length > 0 ? 'badge bg-info text-dark' : 'badge bg-secondary';
+  }
+  if (previewEl) {
+    previewEl.value = info.lines.join('\n');
+  }
+  if (copyBtn) copyBtn.disabled = info.lines.length === 0;
+  if (dlBtn) dlBtn.disabled = info.lines.length === 0;
+  if (sendCartBtn) sendCartBtn.disabled = info.rawShopeeUsers.length === 0;
+}
+
+async function startBatchFetchShopeeUsers(btn) {
+  const countryEl = document.getElementById('exportShopeeUserCountry');
+  const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'all';
+  const info = getExportShopeeUsersInfo(country, activeScope, false);
+
+  if (info.missingIds.length === 0) {
+    showToast('Tất cả tài khoản trong bộ lọc đã có User Shopee', 'info');
+    return;
+  }
+
+  const progWrap = document.getElementById('exportSpUserProgressWrap');
+  const progLabel = document.getElementById('exportSpUserProgressLabel');
+  const progPct = document.getElementById('exportSpUserProgressPct');
+  const progBar = document.getElementById('exportSpUserProgressBar');
+  const stopBtn = document.getElementById('btnStopBatchFetchShopeeUsers');
+
+  if (btn) {
+    btn.dataset.running = '1';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lấy...';
+  }
+  if (stopBtn) stopBtn.classList.remove('d-none');
+  if (progWrap) progWrap.classList.remove('d-none');
+  if (progBar) progBar.style.width = '5%';
+  if (progLabel) progLabel.textContent = `Đang khởi động lấy User Shopee cho ${info.missingIds.length} TK...`;
+  if (progPct) progPct.textContent = '0%';
+
+  try {
+    const res = await fetch('/api/users/batch-fetch-shopee-username', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ country, userIds: info.missingIds, onlyMissing: true })
+    });
+    const json = await res.json();
+    if (!json.success) {
+      showToast(json.error || 'Không khởi chạy được tiến trình lấy User Shopee', 'error');
+      _resetBatchFetchShopeeUsersUI();
+      return;
+    }
+    _exportSpUserNextIdx = 0;
+    _pollBatchFetchShopeeUsers();
+  } catch (err) {
+    showToast('Lỗi kết nối khi lấy User Shopee hàng loạt', 'error');
+    _resetBatchFetchShopeeUsersUI();
+  }
+}
+
+function _resetBatchFetchShopeeUsersUI() {
+  if (_exportSpUserPollTimer) {
+    clearTimeout(_exportSpUserPollTimer);
+    _exportSpUserPollTimer = null;
+  }
+  const btn = document.getElementById('btnBatchFetchShopeeUsers');
+  const stopBtn = document.getElementById('btnStopBatchFetchShopeeUsers');
+  if (btn) {
+    delete btn.dataset.running;
+  }
+  if (stopBtn) stopBtn.classList.add('d-none');
+  updateExportShopeeUsersPreview();
+}
+
+async function stopBatchFetchShopeeUsers() {
+  try {
+    await fetch('/api/users/batch-fetch-shopee-username/stop', { method: 'POST' });
+    showToast('Đã gửi yêu cầu dừng lấy User Shopee', 'warning');
+  } catch (e) {}
+}
+
+async function _pollBatchFetchShopeeUsers() {
+  try {
+    const res = await fetch(`/api/users/batch-fetch-shopee-username/status?since=${_exportSpUserNextIdx}`);
+    const data = await res.json();
+    if (!data.success) {
+      _resetBatchFetchShopeeUsersUI();
+      return;
+    }
+    const updates = Array.isArray(data.updates) ? data.updates : [];
+    if (updates.length > 0) {
+      updates.forEach((u) => {
+        if (u.ok && u.shopee_username) {
+          updateShopeeUsernameCellUI(u.id, u.shopee_username);
+        }
+      });
+      _exportSpUserNextIdx = data.nextIndex || (_exportSpUserNextIdx + updates.length);
+      updateExportShopeeUsersPreview();
+    }
+
+    const total = Number(data.total || 0);
+    const done = Number(data.done || 0);
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
+    const progLabel = document.getElementById('exportSpUserProgressLabel');
+    const progPct = document.getElementById('exportSpUserProgressPct');
+    const progBar = document.getElementById('exportSpUserProgressBar');
+
+    if (progBar) progBar.style.width = `${pct}%`;
+    if (progPct) progPct.textContent = `${pct}%`;
+    if (progLabel) {
+      progLabel.textContent = data.running
+        ? `Đang lấy: ${done}/${total} TK (Thành công: ${data.fetched || 0}, Lỗi/Hết cookie: ${data.errors || 0})`
+        : `Hoàn tất: ${done}/${total} TK — Lấy được ${data.fetched || 0}, Lỗi: ${data.errors || 0}`;
+    }
+
+    if (data.running) {
+      _exportSpUserPollTimer = setTimeout(_pollBatchFetchShopeeUsers, 900);
+    } else {
+      _resetBatchFetchShopeeUsersUI();
+      showToast(`Đã lấy xong User Shopee: ${data.fetched || 0} thành công, ${data.errors || 0} lỗi`, data.fetched > 0 ? 'success' : 'warning');
+    }
+  } catch (err) {
+    _exportSpUserPollTimer = setTimeout(_pollBatchFetchShopeeUsers, 1500);
+  }
+}
+
+async function copyExportedShopeeUsers() {
+  const previewEl = document.getElementById('exportShopeeUsersPreview');
+  const text = previewEl ? previewEl.value.trim() : '';
+  if (!text) {
+    showToast('Chưa có User Shopee nào để copy', 'warning');
+    return;
+  }
+  const count = text.split('\n').filter(Boolean).length;
+  const ok = await copyTextReliable(text);
+  if (ok) {
+    showToast(`Đã copy ${count} User Shopee vào clipboard`, 'success');
+  } else {
+    previewEl.focus();
+    previewEl.select();
+    document.execCommand('copy');
+    showToast(`Đã copy ${count} User Shopee vào clipboard`, 'success');
+  }
+}
+
+function downloadExportedShopeeUsers() {
+  const countryEl = document.getElementById('exportShopeeUserCountry');
+  const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'all';
+  const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal);
+
+  if (info.lines.length === 0) {
+    showToast('Không có User Shopee nào để xuất', 'warning');
+    return;
+  }
+
+  const content = info.lines.join('\r\n') + '\r\n';
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `shopee_users_${country}_${activeScope}_${info.lines.length}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã xuất ${info.lines.length} User Shopee ra file .txt`, 'success');
+}
+
+function sendExportedShopeeUsersToCartCheck() {
+  const countryEl = document.getElementById('exportShopeeUserCountry');
+  const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const country = countryEl ? countryEl.value : 'all';
+  const activeScope = activeRadio ? activeRadio.value : 'all';
+  const info = getExportShopeeUsersInfo(country, activeScope, false);
+  if (info.rawShopeeUsers.length === 0) {
+    showToast('Chưa có User Shopee nào để đưa sang Check giỏ', 'warning');
+    return;
+  }
+
+  const modalEl = document.getElementById('exportShopeeUsersModal');
+  const modal = bootstrap.Modal.getInstance(modalEl);
+  if (modal) modal.hide();
+
+  const tabBtn = document.getElementById('cart-check-tab');
+  if (tabBtn) {
+    bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+  }
+  const cartCountrySel = document.getElementById('cartCheckCountry');
+  if (cartCountrySel && country !== 'all') {
+    cartCountrySel.value = country;
+  }
+  const cartInput = document.getElementById('cartCheckInput');
+  if (cartInput) {
+    cartInput.value = info.rawShopeeUsers.join('\n');
+    cartInput.dispatchEvent(new Event('input'));
+  }
+  showToast(`Đã đưa ${info.rawShopeeUsers.length} User Shopee sang tab Check giỏ`, 'success');
 }
 
 

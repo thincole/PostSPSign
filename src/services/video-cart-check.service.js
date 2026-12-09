@@ -408,10 +408,121 @@ async function activateUsersBatch(userIds = []) {
   return { updated: cleanIds.length, userIds: cleanIds };
 }
 
+const LOCKED_CART_CATEGORIES = new Set([
+  'LOCKED_VIDEO_RIGHTS',
+  'LOCKED_FULL_VPOST',
+  'LOCKED_VPOST_ONLY',
+  'LOCKED_OTHER',
+  'NO_LINK_RIGHT',
+  'NO_AFFILIATE',
+  'AFF_FROZEN',
+  'OTHER'
+]);
+
+function buildThreadProxyRaw(row = {}) {
+  if (row.thread_proxy) return String(row.thread_proxy).trim();
+  if (row.proxy_host && row.proxy_port) {
+    return row.proxy_username
+      ? `${row.proxy_host}:${row.proxy_port}:${row.proxy_username}:${row.proxy_password || ''}`
+      : `${row.proxy_host}:${row.proxy_port}`;
+  }
+  return '';
+}
+
+async function diagnoseUserAccountStatus(userInput = {}) {
+  const proxyRows = await queryDbAll(
+    `SELECT proxy FROM proxies WHERE proxy IS NOT NULL AND TRIM(proxy) != '' ORDER BY RANDOM() LIMIT 6`
+  ).catch(() => []);
+  const fallbackProxies = proxyRows.map((p) => p.proxy);
+  const normalized = {
+    id: userInput.user_id || userInput.id || 0,
+    username: userInput.username || '',
+    cookie: userInput.cookie || '',
+    proxy: userInput.user_proxy || userInput.proxy || '',
+    country: userInput.country || 'vn',
+    is_active: userInput.is_active,
+    thread_proxy: buildThreadProxyRaw(userInput)
+  };
+  const res = await checkSingleUserCart(normalized, fallbackProxies, 0);
+  const cat = res.category || 'NET_ERR';
+  return {
+    ...res,
+    isCookieDead: cat === 'DEAD_COOKIE' || cat === 'NO_COOKIE',
+    isCartLocked: LOCKED_CART_CATEGORIES.has(cat),
+    isAccountOk: cat === 'OK'
+  };
+}
+
+async function diagnoseThreadError(threadRow = {}, triggerCode = '8300050') {
+  const code = String(triggerCode || '8300050').trim();
+  let diag = null;
+  try {
+    diag = await diagnoseUserAccountStatus(threadRow);
+  } catch (e) {
+    diag = { category: 'NET_ERR', label: 'Lỗi mạng', detail: e?.message || '', isCookieDead: false, isCartLocked: false, isAccountOk: false };
+  }
+
+  if (diag.isCookieDead) {
+    return {
+      category: diag.category,
+      shouldDeactivate: false,
+      message: `Cookie chết (${code}) — Lấy lại Cookie mới rồi chạy lại`,
+      diag
+    };
+  }
+
+  if (diag.isCartLocked) {
+    return {
+      category: diag.category,
+      shouldDeactivate: true,
+      message: `Cấm đăng video / khóa giỏ (${code}): ${diag.label} — Đã tắt kích hoạt TK`,
+      diag
+    };
+  }
+
+  if (diag.isAccountOk) {
+    const msg =
+      code === 'Captcha 418'
+        ? 'Captcha 418 (3 lần) — Cookie & giỏ vẫn OK, đổi proxy rồi chạy lại'
+        : `Cookie & giỏ vẫn OK (${code}) — Thử đổi proxy hoặc chạy lại`;
+    return {
+      category: diag.category,
+      shouldDeactivate: false,
+      message: msg,
+      diag
+    };
+  }
+
+  if (code === '98000074') {
+    return {
+      category: 'NET_ERR',
+      shouldDeactivate: true,
+      message: 'Cấm/hạn chế TK (98000074) — Đã tạm dừng & tắt kích hoạt TK',
+      diag
+    };
+  }
+  if (code === 'Captcha 418') {
+    return {
+      category: 'NET_ERR',
+      shouldDeactivate: false,
+      message: 'Captcha 418 (3 lần) — Chưa kiểm tra được trạng thái TK (lỗi mạng), thử đổi proxy',
+      diag
+    };
+  }
+  return {
+    category: 'NET_ERR',
+    shouldDeactivate: false,
+    message: `Lỗi ${code} (chưa xác định Cookie/khóa giỏ do lỗi mạng) — Đã tạm dừng`,
+    diag
+  };
+}
+
 module.exports = {
   startInactiveCartCheck,
   getBatchStatus,
   activateUsersBatch,
   checkSingleUserCart,
-  classifyCartStatus
+  classifyCartStatus,
+  diagnoseUserAccountStatus,
+  diagnoseThreadError
 };

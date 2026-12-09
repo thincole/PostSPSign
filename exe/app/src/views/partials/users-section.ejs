@@ -6,10 +6,6 @@
             Dùng</button>
         <button class="btn btn-outline-secondary btn-sm" onclick="showImportModal()"><i
                 class="bi bi-file-earmark-arrow-up me-1"></i>Nhập TXT</button>
-        <button class="btn btn-outline-info btn-sm" onclick="showImportJsonModal()"><i
-                class="bi bi-filetype-json me-1"></i>Nhập JSON</button>
-        <button class="btn btn-outline-success btn-sm" onclick="exportUsersJson()"><i
-                class="bi bi-download me-1"></i>Xuất JSON</button>
         <button class="btn btn-success btn-sm" onclick="showBulkThreadModal()"><i class="bi bi-layers me-1"></i>Tạo
             Luồng Hàng Loạt</button>
         <button class="btn btn-warning btn-sm text-white" onclick="assignRandomProxies()"><i
@@ -29,6 +25,9 @@
         <button class="btn btn-outline-dark btn-sm fw-semibold" id="btnExportNameCookie" onclick="showExportNameCookieModal()"
             title="Xuất danh sách định dạng tên|cookie (mỗi dòng 1 tài khoản) theo thị trường và trạng thái kích hoạt"><i
                 class="bi bi-file-earmark-code me-1"></i>Xuất Tên|Cookie</button>
+        <button class="btn btn-outline-info text-dark btn-sm fw-semibold" id="btnExportShopeeUsers" onclick="showExportShopeeUsersModal()"
+            title="Xuất danh sách User Shopee (username tài khoản Shopee) theo quốc gia, hỗ trợ lấy tự động các TK còn thiếu"><i
+                class="bi bi-person-lines-fill me-1"></i>Xuất User</button>
     </div>
     <div class="col-auto ms-auto d-flex gap-2 flex-wrap">
         <button class="btn btn-outline-danger btn-sm" onclick="deleteSelectedUsers()"><i
@@ -102,7 +101,7 @@
                 }
                 const mcnTip = user.mcn_name ? ('MCN: ' + user.mcn_name) : (user.mcn_status === 'none' ? 'Không gắn MCN' : 'Bấm biểu tượng xoay để kiểm tra hạn MCN');
             %>
-                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
+                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-shopee-username-raw="<%= user.shopee_username || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
                     <td>
                         <div class="form-check form-switch mb-0">
                             <input type="checkbox" class="form-check-input user-checkbox" data-user-id="<%= user.id %>"

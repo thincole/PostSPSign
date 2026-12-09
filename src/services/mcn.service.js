@@ -540,9 +540,148 @@ async function fetchShopeeUsernameById(userId) {
   throw err;
 }
 
+let spUserBatchJob = {
+  jobId: 0,
+  running: false,
+  stopRequested: false,
+  country: 'all',
+  total: 0,
+  done: 0,
+  fetched: 0,
+  skipped: 0,
+  errors: 0,
+  startedAt: null,
+  finishedAt: null,
+  results: []
+};
+
+function getShopeeUserFetchStatus(sinceIndex = 0) {
+  const idx = Math.max(0, parseInt(sinceIndex, 10) || 0);
+  return {
+    jobId: spUserBatchJob.jobId,
+    running: spUserBatchJob.running,
+    country: spUserBatchJob.country,
+    total: spUserBatchJob.total,
+    done: spUserBatchJob.done,
+    fetched: spUserBatchJob.fetched,
+    skipped: spUserBatchJob.skipped,
+    errors: spUserBatchJob.errors,
+    startedAt: spUserBatchJob.startedAt,
+    finishedAt: spUserBatchJob.finishedAt,
+    nextIndex: spUserBatchJob.results.length,
+    updates: spUserBatchJob.results.slice(idx)
+  };
+}
+
+function stopBatchFetchShopeeUsernames() {
+  if (spUserBatchJob.running) {
+    spUserBatchJob.stopRequested = true;
+  }
+  return getShopeeUserFetchStatus(0);
+}
+
+async function startBatchFetchShopeeUsernames({ country = 'all', userIds = [], onlyMissing = true } = {}) {
+  if (spUserBatchJob.running) {
+    return { alreadyRunning: true, ...getShopeeUserFetchStatus(0) };
+  }
+
+  const normalizedCountry = String(country || 'all').trim().toLowerCase();
+  const cleanIds = Array.isArray(userIds)
+    ? userIds.map((v) => parseInt(v, 10)).filter((v) => !isNaN(v) && v > 0)
+    : [];
+
+  const whereParts = ["cookie IS NOT NULL AND TRIM(cookie) != ''"];
+  const params = [];
+  if (normalizedCountry && normalizedCountry !== 'all') {
+    whereParts.push("LOWER(COALESCE(NULLIF(country, ''), 'vn')) = ?");
+    params.push(normalizedCountry);
+  }
+  if (cleanIds.length > 0) {
+    whereParts.push(`id IN (${cleanIds.map(() => '?').join(',')})`);
+    params.push(...cleanIds);
+  }
+  if (onlyMissing) {
+    whereParts.push("(shopee_username IS NULL OR TRIM(shopee_username) = '')");
+  }
+
+  const rows = await new Promise((resolve, reject) => {
+    db.all(
+      `SELECT id, username, country FROM users WHERE ${whereParts.join(' AND ')} ORDER BY id ASC`,
+      params,
+      (err, list) => (err ? reject(err) : resolve(list || []))
+    );
+  });
+
+  spUserBatchJob = {
+    jobId: Date.now(),
+    running: true,
+    stopRequested: false,
+    country: normalizedCountry,
+    total: rows.length,
+    done: 0,
+    fetched: 0,
+    skipped: 0,
+    errors: 0,
+    startedAt: Date.now(),
+    finishedAt: null,
+    results: []
+  };
+
+  if (rows.length === 0) {
+    spUserBatchJob.running = false;
+    spUserBatchJob.finishedAt = Date.now();
+    return { alreadyRunning: false, ...getShopeeUserFetchStatus(0) };
+  }
+
+  (async () => {
+    let cursor = 0;
+    const workerCount = Math.min(CONCURRENCY, rows.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (!spUserBatchJob.stopRequested) {
+        const idx = cursor++;
+        if (idx >= rows.length) break;
+        const row = rows[idx];
+        try {
+          const data = await fetchShopeeUsernameById(row.id);
+          spUserBatchJob.done++;
+          spUserBatchJob.fetched++;
+          spUserBatchJob.results.push({
+            id: row.id,
+            username: row.username,
+            country: (row.country || 'vn').toLowerCase(),
+            ok: true,
+            shopee_username: data.shopee_username || ''
+          });
+        } catch (err) {
+          spUserBatchJob.done++;
+          spUserBatchJob.errors++;
+          spUserBatchJob.results.push({
+            id: row.id,
+            username: row.username,
+            country: (row.country || 'vn').toLowerCase(),
+            ok: false,
+            error: err?.message || 'Lỗi lấy User Shopee'
+          });
+        }
+      }
+    });
+    try {
+      await Promise.all(workers);
+    } finally {
+      spUserBatchJob.running = false;
+      spUserBatchJob.finishedAt = Date.now();
+    }
+  })();
+
+  return { alreadyRunning: false, ...getShopeeUserFetchStatus(0) };
+}
+
 module.exports = {
   checkUserMcnById,
   fetchShopeeUsernameById,
+  startBatchFetchShopeeUsernames,
+  getShopeeUserFetchStatus,
+  stopBatchFetchShopeeUsernames,
   startBatchMcnCheck,
   getBatchStatus,
   computeDaysLeft

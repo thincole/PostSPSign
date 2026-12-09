@@ -140,6 +140,16 @@ namespace ShopeeVideoUploaderDesktop
         private System.Windows.Forms.Timer _healthTimer;
         private readonly Queue<string> _logLines = new Queue<string>();
         private readonly object _logLock = new object();
+        private EventWaitHandle _activateEvent;
+        private Thread _activateThread;
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        private const int SW_RESTORE = 9;
 
         public MainForm(string baseDir)
         {
@@ -165,6 +175,7 @@ namespace ShopeeVideoUploaderDesktop
 
             Load += async (s, e) =>
             {
+                StartActivateListener();
                 StartNodeBackend();
                 await InitializeWebViewAndWaitAsync();
             };
@@ -667,10 +678,80 @@ namespace ShopeeVideoUploaderDesktop
             catch { }
         }
 
+        private void StartActivateListener()
+        {
+            try
+            {
+                bool created;
+                _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ActivateEventName, out created);
+                _activateThread = new Thread(() =>
+                {
+                    while (!_isExiting)
+                    {
+                        try
+                        {
+                            if (!_activateEvent.WaitOne(1000)) continue;
+                            if (_isExiting || IsDisposed) break;
+                            if (IsHandleCreated)
+                            {
+                                BeginInvoke((Action)RestoreFromTray);
+                            }
+                        }
+                        catch { break; }
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = "SingleInstanceActivateListener"
+                };
+                _activateThread.Start();
+            }
+            catch { }
+        }
+
+        private void EnsureVisibleOnScreen()
+        {
+            try
+            {
+                Rectangle bounds = Bounds;
+                bool visibleOnAny = false;
+                foreach (var scr in Screen.AllScreens)
+                {
+                    Rectangle inter = Rectangle.Intersect(scr.WorkingArea, bounds);
+                    if (inter.Width >= 120 && inter.Height >= 80)
+                    {
+                        visibleOnAny = true;
+                        break;
+                    }
+                }
+                if (!visibleOnAny)
+                {
+                    Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                    int w = Math.Min(Width, wa.Width);
+                    int h = Math.Min(Height, wa.Height);
+                    Bounds = new Rectangle(wa.Left + (wa.Width - w) / 2, wa.Top + (wa.Height - h) / 2, w, h);
+                }
+            }
+            catch { }
+        }
+
         private void RestoreFromTray()
         {
-            Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            ShowInTaskbar = true;
+            if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized)
+            {
+                WindowState = FormWindowState.Normal;
+                try { ShowWindow(Handle, SW_RESTORE); } catch { }
+            }
+            EnsureVisibleOnScreen();
+            try
+            {
+                TopMost = true;
+                TopMost = false;
+                SetForegroundWindow(Handle);
+            }
+            catch { }
             Activate();
             BringToFront();
         }
@@ -709,6 +790,7 @@ namespace ShopeeVideoUploaderDesktop
 
         private void CleanupAndShutdown()
         {
+            try { if (_activateEvent != null) { _activateEvent.Set(); _activateEvent.Dispose(); _activateEvent = null; } } catch { }
             try { if (_healthTimer != null) _healthTimer.Stop(); } catch { }
             try { if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); } } catch { }
             StopNodeBackend();
@@ -719,8 +801,16 @@ namespace ShopeeVideoUploaderDesktop
 
     internal static class Program
     {
+        public const string MutexName = "Local\\ShopeeVideoUploaderDesktop_V133";
+        public const string ActivateEventName = "Local\\ShopeeVideoUploaderDesktop_V133_Activate";
+
         [DllImport("user32.dll")]
         private static extern bool SetProcessDPIAware();
+
+        [DllImport("user32.dll")]
+        private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+        private const int ASFW_ANY = -1;
 
         [STAThread]
         private static void Main()
@@ -729,10 +819,21 @@ namespace ShopeeVideoUploaderDesktop
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)12288;
 
             bool createdNew;
-            using (var mutex = new Mutex(true, "Local\\ShopeeVideoUploaderDesktop_V133", out createdNew))
+            using (var mutex = new Mutex(true, MutexName, out createdNew))
             {
                 if (!createdNew)
                 {
+                    try { AllowSetForegroundWindow(ASFW_ANY); } catch { }
+                    try
+                    {
+                        EventWaitHandle ev;
+                        if (EventWaitHandle.TryOpenExisting(ActivateEventName, out ev))
+                        {
+                            using (ev) { ev.Set(); }
+                            return;
+                        }
+                    }
+                    catch { }
                     MessageBox.Show("Shopee Video Uploader Desktop đang chạy sẵn (kiểm tra cửa sổ hoặc khay hệ thống góc phải).", "Đã mở sẵn", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }

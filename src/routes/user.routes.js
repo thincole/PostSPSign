@@ -493,6 +493,42 @@ router.post('/:id/fetch-shopee-username', async (req, res) => {
   }
 });
 
+// POST /batch-fetch-shopee-username (Lấy hàng loạt User Shopee còn thiếu theo quốc gia)
+router.post('/batch-fetch-shopee-username', async (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const country = req.body?.country || 'all';
+    const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+    const onlyMissing = req.body?.onlyMissing !== false;
+    const status = await mcnService.startBatchFetchShopeeUsernames({ country, userIds, onlyMissing });
+    res.json({ success: true, ...status });
+  } catch (err) {
+    console.error('Batch fetch Shopee username error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /batch-fetch-shopee-username/status (Tiến độ lấy hàng loạt User Shopee)
+router.get('/batch-fetch-shopee-username/status', (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const since = parseInt(req.query.since || '0', 10) || 0;
+    res.json({ success: true, ...mcnService.getShopeeUserFetchStatus(since) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /batch-fetch-shopee-username/stop (Dừng lấy hàng loạt User Shopee)
+router.post('/batch-fetch-shopee-username/stop', (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    res.json({ success: true, ...mcnService.stopBatchFetchShopeeUsernames() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // GET /video-cart-status (Tiến độ kiểm tra giỏ hàng / video gắn link các TK không Active)
 router.get('/video-cart-status', (req, res) => {
   try {
