@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Post Hub">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<title>Shopee Post Hub — Samsung Master 24/7</title>
+<style>
+  :root {
+    --bg:#0b1120; --card:#131c31; --card2:#0f172a; --bd:#24324c;
+    --txt:#e2e8f0; --dim:#94a3b8; --pri:#38bdf8; --accent:#f97316;
+    --ok:#22c55e; --warn:#f59e0b; --err:#ef4444;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; font-size:14px; }
+  body { padding-top:var(--safe-t); padding-bottom:calc(74px + var(--safe-b)); }
+  .wrap { max-width:1280px; margin:0 auto; padding:12px; }
+
+  header {
+    position:sticky; top:0; z-index:40; background:rgba(11,17,32,.92); backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--bd); padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+  }
+  .brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:16px; }
+  .brand .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); display:inline-block; }
+  .brand .dot.off { background:var(--warn); box-shadow:0 0 8px var(--warn); }
+  .badge { font-size:11px; padding:2px 8px; border-radius:999px; background:#1e293b; color:var(--pri); border:1px solid var(--bd); font-weight:600; }
+
+  .desktop-tabs { display:none; gap:6px; margin-bottom:12px; }
+  .desktop-tabs button { background:var(--card); border:1px solid var(--bd); color:var(--dim); padding:8px 14px; border-radius:9px; font-weight:600; }
+  .desktop-tabs button.active { background:#1d4ed8; color:#fff; border-color:#2563eb; }
+
+  .bottom-nav {
+    position:fixed; left:0; right:0; bottom:0; z-index:50;
+    background:rgba(15,23,42,.96); backdrop-filter:blur(12px);
+    border-top:1px solid var(--bd);
+    display:grid; grid-template-columns:repeat(5,1fr);
+    padding:6px 4px calc(6px + var(--safe-b));
+  }
+  .bottom-nav button {
+    background:transparent; border:none; color:var(--dim); padding:4px 2px;
+    display:flex; flex-direction:column; align-items:center; gap:2px; font-size:11px; font-weight:600; border-radius:8px;
+  }
+  .bottom-nav button .ico { font-size:18px; line-height:1.1; }
+  .bottom-nav button.active { color:var(--pri); }
+
+  @media (min-width: 820px) {
+    body { padding-bottom:24px; }
+    .bottom-nav { display:none; }
+    .desktop-tabs { display:flex; }
+  }
+
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:9px; margin-bottom:12px; }
+  @media (min-width: 700px) { .grid { grid-template-columns:repeat(4,1fr); } }
+  .stat { background:var(--card); border:1px solid var(--bd); border-radius:11px; padding:11px 12px; }
+  .stat .k { font-size:11.5px; color:var(--dim); }
+  .stat .v { font-size:21px; font-weight:700; margin-top:3px; line-height:1.15; }
+  .stat .s { font-size:11px; color:var(--dim); margin-top:3px; }
+
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:11px; padding:12px; margin-bottom:12px; }
+  .card-title { font-weight:700; font-size:14px; display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+
+  input, select, textarea {
+    background:var(--card2); color:var(--txt); border:1px solid var(--bd);
+    border-radius:8px; padding:8px 10px; font-size:14px; outline:none;
+  }
+  input:focus, select:focus, textarea:focus { border-color:var(--pri); }
+  button {
+    background:#1d4ed8; color:#fff; border:none; border-radius:8px;
+    padding:8px 12px; font-size:13px; font-weight:600; cursor:pointer;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  button:active { transform:scale(.97); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  button.sm { padding:5px 9px; font-size:12px; border-radius:7px; }
+  button.sec { background:#1e293b; border:1px solid var(--bd); color:var(--txt); }
+  button.ok { background:#15803d; }
+  button.warn { background:#b45309; }
+  button.err { background:#b91c1c; }
+  button.orange { background:#c2410c; }
+
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap; }
+  .p-ok { background:rgba(34,197,94,.18); color:#4ade80; }
+  .p-warn { background:rgba(245,158,11,.18); color:#fbbf24; }
+  .p-err { background:rgba(239,68,68,.18); color:#f87171; }
+  .p-pri { background:rgba(56,189,248,.18); color:#38bdf8; }
+  .p-dim { background:rgba(148,163,184,.16); color:#cbd5e1; }
+
+  .item-list { display:flex; flex-direction:column; gap:8px; }
+  .item { background:var(--card2); border:1px solid #1e293b; border-radius:10px; padding:10px 11px; }
+  .item-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  .item-title { font-weight:700; font-size:14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+  .item-sub { font-size:12px; color:var(--dim); margin-top:4px; word-break:break-word; }
+  .item-err { font-size:12px; color:#fca5a5; background:rgba(239,68,68,.1); border:1px solid rgba(239,68,68,.25); border-radius:7px; padding:6px 8px; margin-top:6px; word-break:break-word; }
+  .prog { height:5px; border-radius:999px; background:#1e293b; overflow:hidden; margin-top:6px; }
+  .prog > i { display:block; height:100%; background:linear-gradient(90deg,#38bdf8,#22c55e); }
+
+  .tbl-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid #1e293b; }
+  th { color:var(--dim); font-weight:600; white-space:nowrap; }
+
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; font-size:12.5px; color:var(--dim); }
+  .mono { font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+
+  .modal-bg {
+    position:fixed; inset:0; background:rgba(2,6,23,.76); z-index:80;
+    display:none; align-items:center; justify-content:center; padding:14px;
+  }
+  .modal-bg.open { display:flex; }
+  .modal { background:var(--card); border:1px solid var(--bd); border-radius:12px; width:100%; max-width:520px; max-height:90vh; overflow-y:auto; padding:14px; }
+
+  #authGate { max-width:400px; margin:60px auto; }
+  #toast {
+    position:fixed; left:50%; transform:translateX(-50%); bottom:calc(80px + var(--safe-b));
+    background:#0f172a; border:1px solid var(--pri); color:var(--txt);
+    padding:9px 14px; border-radius:10px; display:none; font-size:13px; z-index:99;
+    box-shadow:0 8px 24px rgba(0,0,0,.45); max-width:92vw; text-align:center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="dot" id="hdrDot"></span>
+    <span>Shopee Post Hub</span>
+    <span class="badge" id="hdrSub">Master 24/7</span>
+  </div>
+  <div class="row">
+    <span id="hdrTime" style="font-size:11.5px;color:var(--dim)"></span>
+    <button class="sec sm" onclick="refreshCurrentTab(true)">↻ Làm mới</button>
+    <button class="sec sm" onclick="openAuthModal()" title="Đổi Admin Key">🔑</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div id="authGate" class="card" style="display:none">
+    <div class="card-title">🔐 Đăng nhập Shopee Post Hub</div>
+    <p style="font-size:12.5px;color:var(--dim);margin:0 0 10px">Nhập Admin Key của Samsung Master (cùng key với hub.aptm.io.vn).</p>
+    <div class="row">
+      <input id="gateKeyInput" type="password" placeholder="Admin Key..." style="flex:1" onkeydown="if(event.key==='Enter')saveGateKey()">
+      <button onclick="saveGateKey()">Đăng nhập</button>
+    </div>
+  </div>
+
+  <div id="appBody" style="display:none">
+    <div class="desktop-tabs">
+      <button class="active" data-tab="overview" onclick="switchTab('overview')">📊 Tổng quan</button>
+      <button data-tab="threads" onclick="switchTab('threads')">⚡ Luồng</button>
+      <button data-tab="users" onclick="switchTab('users')">👥 Tài khoản</button>
+      <button data-tab="tasks" onclick="switchTab('tasks')">🎬 Video &amp; Kho</button>
+      <button data-tab="logs" onclick="switchTab('logs')">📜 Nhật ký</button>
+    </div>
+
+    <!-- TAB 1: OVERVIEW -->
+    <section class="tab-panel active" id="tab-overview">
+      <div class="grid" id="kpiGrid"></div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>🎮 Điều Khiển Hệ Thống (PC CT2A/ATPM + Samsung Master)</span>
+          <div class="row">
+            <span class="pill p-dim" id="pcWorkerBadge">PC: Đang kiểm tra...</span>
+            <span class="pill p-dim" id="engineBadge">Master Engine: Tắt</span>
+          </div>
+        </div>
+        <div id="jobProgressBox" style="display:none;margin-bottom:10px"></div>
+        <div class="row">
+          <button class="ok sm" onclick="directAction('/api/threads/start-all', {}, 'Bật chạy lại các luồng dừng?')">▶ Chạy lại luồng dừng</button>
+          <button class="warn sm" onclick="directAction('/api/threads/pause-all', {}, 'Tạm dừng toàn bộ luồng đang chạy?')">⏸ Dừng tất cả</button>
+          <button class="orange sm" onclick="sendPcCmd('recover_dead_cookies', {}, 'Chạy Tiger10 Mobile lấy Cookie chết trên PC (CT2A/ATPM)?')">🔑 Lấy Cookie (Tiger10)</button>
+          <button class="sec sm" onclick="directAction('/api/mcn/check-batch', {country:'all'}, 'Kiểm tra hạn MCN toàn bộ TK ngay trên Master?')">📅 Check MCN</button>
+          <button class="sec sm" onclick="directAction('/api/cart/check-inactive', {country:'all', autoActivate:true}, 'Check giỏ TK không Active & tự bật lại TK đã mở giỏ?')">🛒 Check giỏ TK tắt</button>
+          <button class="sec sm" onclick="directAction('/api/users/assign-empty-proxies', {}, 'Chèn proxy ngẫu nhiên cho các TK chưa có proxy?')">🔀 Chèn Proxy TK trống</button>
+          <button class="sec sm" onclick="directAction('/api/tasks/reset-failed', {}, 'Đưa toàn bộ video failed về pending?')">🔄 Reset video lỗi</button>
+          <button class="sec sm" onclick="sendPcCmd('force_full_sync', {})">☁️ Đồng bộ PC</button>
+          <button id="btnToggleEngine" class="sec sm" onclick="toggleMasterEngine()">▶ Engine Master dự phòng</button>
+        </div>
+        <div class="item-sub" id="storageLine" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>📡 Lệnh Gửi Tới PC Gần Đây</span></div>
+        <div id="cmdsBox" class="item-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🌏 Phân bổ theo Quốc gia</span></div>
+        <div class="tbl-wrap" id="countriesBox"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>🖥️ PhoneSign Master &amp; Máy Trạm PC</span></div>
+        <div id="machinesBox" class="item-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: THREADS -->
+    <section class="tab-panel" id="tab-threads">
+      <div class="card">
+        <div class="row">
+          <input id="thSearch" placeholder="Tìm username, lỗi, proxy..." style="flex:1;min-width:150px" oninput="debounceLoad('threads')">
+          <select id="thStatus" onchange="loadThreads(0)">
+            <option value="all">Tất cả TT</option>
+            <option value="inprogress">▶ Đang chạy</option>
+            <option value="paused">⏸ Tạm dừng</option>
+            <option value="done">✅ Xong</option>
+          </select>
+          <select id="thErrType" onchange="loadThreads(0)">
+            <option value="all">Mọi lỗi</option>
+            <option value="cookie_dead">🔑 Cookie chết</option>
+            <option value="banned">🚫 Cấm video</option>
+            <option value="captcha">🤖 Captcha 418</option>
+            <option value="any">⚠️ Có lỗi</option>
+          </select>
+          <select id="thCountry" onchange="loadThreads(0)">
+            <option value="all">Tất cả QG</option>
+            <option value="ph">PH</option>
+            <option value="my">MY</option>
+            <option value="vn">VN</option>
+            <option value="id">ID</option>
+            <option value="th">TH</option>
+            <option value="sg">SG</option>
+          </select>
+        </div>
+      </div>
+      <div id="threadsList" class="item-list"></div>
+      <div class="pager" id="threadsPager"></div>
+    </section>
+
+    <!-- TAB 3: USERS -->
+    <section class="tab-panel" id="tab-users">
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <input id="uSearch" placeholder="Tìm username, user Shopee, proxy..." style="flex:1;min-width:150px" oninput="debounceLoad('users')">
+          <button class="ok sm" onclick="openExportModal()">📄 Xuất DS</button>
+          <button class="sec sm" onclick="openModal('importUsersModal')">➕ Nhập TK</button>
+          <button class="sec sm" onclick="openModal('importProxyModal')">🌐 Nhập Proxy</button>
+          <button class="warn sm" onclick="directAction('/api/users/assign-empty-proxies', {}, 'Chèn proxy cho các TK chưa có proxy?')">🔀 Chèn Proxy</button>
+        </div>
+        <div class="row">
+          <select id="uCountry" onchange="loadUsers(0)">
+            <option value="all">Tất cả QG</option>
+            <option value="ph">PH</option>
+            <option value="my">MY</option>
+            <option value="vn">VN</option>
+            <option value="id">ID</option>
+            <option value="th">TH</option>
+            <option value="sg">SG</option>
+          </select>
+          <select id="uActive" onchange="loadUsers(0)">
+            <option value="all">Tất cả Active</option>
+            <option value="active">🟢 Đang bật</option>
+            <option value="inactive">⚫ Đã tắt</option>
+          </select>
+          <select id="uMcn" onchange="loadUsers(0)">
+            <option value="all">Tất cả MCN</option>
+            <option value="none">⚪ Chưa vào MCN</option>
+            <option value="active">🟢 Đang gắn MCN</option>
+            <option value="expiring">🔴 Sắp hết hạn (&lt;7 ngày)</option>
+          </select>
+          <select id="uProxy" onchange="loadUsers(0)">
+            <option value="all">Tất cả Proxy</option>
+            <option value="empty">⚠️ Chưa có Proxy</option>
+            <option value="has">✅ Đã có Proxy</option>
+          </select>
+        </div>
+      </div>
+      <div id="usersList" class="item-list"></div>
+      <div class="pager" id="usersPager"></div>
+    </section>
+
+    <!-- TAB 4: VIDEO STORAGE + GOOGLE SHEET DISTRIBUTOR + TASKS -->
+    <section class="tab-panel" id="tab-tasks">
+      <div class="card">
+        <div class="card-title">
+          <span>📦 Kho Video Master &amp; Chia Luồng Từ Google Sheet</span>
+          <span class="pill p-pri" id="mediaCountPill">0 video</span>
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <select id="medCountry" onchange="loadMediaPanel()">
+            <option value="ph">PH</option>
+            <option value="vn">VN</option>
+            <option value="my">MY</option>
+            <option value="id">ID</option>
+            <option value="th">TH</option>
+          </select>
+          <input id="medFilePicker" type="file" accept="video/*,.mp4" multiple style="flex:1;min-width:170px;padding:5px">
+          <button class="ok sm" id="btnUploadMedia" onclick="uploadSelectedMedia()">⬆ Tải lên Master</button>
+        </div>
+        <div id="uploadProg" style="font-size:12px;color:var(--pri);margin-bottom:8px;display:none"></div>
+
+        <div class="row" style="margin-bottom:7px">
+          <input id="distPcFolder" placeholder="Folder trên PC (để trống = dùng cấu hình sẵn trên PC, VD: F:\Video AI\PH)" style="flex:1;min-width:220px">
+          <button class="ok sm" id="btnDistributePc" onclick="runDistributeOnPc()">🖥️ Quét Sheet &amp; Thêm Video Trên PC</button>
+        </div>
+        <div class="row" style="margin-bottom:7px">
+          <input id="distSheetUrl" placeholder="Link Google Sheet..." style="flex:1;min-width:200px">
+          <input id="distSheetTab" placeholder="Tab (VD: PH)" value="PH" style="width:90px">
+          <input id="distMaxPer" type="number" value="20" min="0" title="Số video / tài khoản" style="width:72px">
+          <input id="distDelayMin" type="number" value="140" min="10" title="Delay min (s)" style="width:70px">
+          <input id="distDelayMax" type="number" value="195" min="10" title="Delay max (s)" style="width:70px">
+          <button class="orange sm" id="btnDistribute" onclick="runDistributeSheet()">📱 Chia Video Trong Kho Master</button>
+        </div>
+        <div class="item-sub" id="mediaInfoLine">Đang kiểm tra kho video trên Master...</div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <input id="vtSearch" placeholder="Tìm username, tên video, post_id..." style="flex:1;min-width:150px" oninput="debounceLoad('tasks')">
+          <select id="vtStatus" onchange="loadTasks(0)">
+            <option value="completed">✅ Đã đăng</option>
+            <option value="uploading">⏫ Đang tải</option>
+            <option value="pending">⏳ Chờ đăng</option>
+            <option value="failed">❌ Lỗi</option>
+            <option value="all">Tất cả</option>
+          </select>
+        </div>
+      </div>
+      <div id="tasksList" class="item-list"></div>
+      <div class="pager" id="tasksPager"></div>
+    </section>
+
+    <!-- TAB 5: LOGS -->
+    <section class="tab-panel" id="tab-logs">
+      <div class="card">
+        <div class="row">
+          <input id="lgSearch" placeholder="Tìm username, lỗi, hàm..." style="flex:1;min-width:150px" oninput="debounceLoad('logs')">
+          <select id="lgStatus" onchange="loadLogs(0)">
+            <option value="all">Tất cả</option>
+            <option value="error">❌ Chỉ lỗi</option>
+            <option value="success">✅ Thành công</option>
+          </select>
+        </div>
+      </div>
+      <div id="logsList" class="item-list"></div>
+      <div class="pager" id="logsPager"></div>
+    </section>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottomNav" style="display:none">
+  <button class="active" data-tab="overview" onclick="switchTab('overview')"><span class="ico">📊</span>Tổng quan</button>
+  <button data-tab="threads" onclick="switchTab('threads')"><span class="ico">⚡</span>Luồng</button>
+  <button data-tab="users" onclick="switchTab('users')"><span class="ico">👥</span>Tài khoản</button>
+  <button data-tab="tasks" onclick="switchTab('tasks')"><span class="ico">🎬</span>Video</button>
+  <button data-tab="logs" onclick="switchTab('logs')"><span class="ico">📜</span>Nhật ký</button>
+</nav>
+
+<!-- Export Modal -->
+<div class="modal-bg" id="exportModal" onclick="if(event.target===this)closeModal('exportModal')">
+  <div class="modal">
+    <div class="card-title">
+      <span>📄 Xuất Danh Sách Tài Khoản</span>
+      <button class="sec sm" onclick="closeModal('exportModal')">✕</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="expMode" onchange="runExportPreview()" style="flex:1">
+        <option value="username">UserName (mỗi dòng 1 tên)</option>
+        <option value="shopee_user">User Shopee</option>
+        <option value="name_cookie">Tên|Cookie</option>
+      </select>
+      <select id="expCountry" onchange="runExportPreview()">
+        <option value="all">Tất cả QG</option>
+        <option value="ph">PH</option>
+        <option value="my">MY</option>
+        <option value="vn">VN</option>
+        <option value="id">ID</option>
+        <option value="th">TH</option>
+      </select>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="expActive" onchange="runExportPreview()" style="flex:1">
+        <option value="all">Tất cả trạng thái Active</option>
+        <option value="active">Chỉ đang kích hoạt</option>
+      </select>
+      <select id="expMcn" onchange="runExportPreview()" style="flex:1">
+        <option value="all">MCN: Tất cả</option>
+        <option value="none">MCN: Chỉ chưa vào MCN</option>
+        <option value="active">MCN: Chỉ đã vào MCN</option>
+      </select>
+    </div>
+    <div style="font-size:12px;color:var(--dim);margin-bottom:6px" id="expCount">Đang tải...</div>
+    <textarea id="expText" rows="10" readonly class="mono" style="width:100%;resize:vertical"></textarea>
+    <div class="row" style="margin-top:10px;justify-content:flex-end">
+      <button class="sec sm" onclick="copyText(document.getElementById('expText').value, 'Đã copy danh sách')">📋 Copy</button>
+      <button class="ok sm" onclick="downloadExportTxt()">⬇ Tải .TXT</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit User Modal -->
+<div class="modal-bg" id="editUserModal" onclick="if(event.target===this)closeModal('editUserModal')">
+  <div class="modal">
+    <div class="card-title">
+      <span id="editUserTitle">✏️ Sửa tài khoản</span>
+      <button class="sec sm" onclick="closeModal('editUserModal')">✕</button>
+    </div>
+    <input type="hidden" id="editUserId">
+    <div style="margin-bottom:8px">
+      <label style="font-size:12px;color:var(--dim);display:block;margin-bottom:4px">Proxy (host:port:user:pass)</label>
+      <input id="editUserProxy" style="width:100%" placeholder="Để trống nếu không đổi">
+    </div>
+    <div style="margin-bottom:10px">
+      <label style="font-size:12px;color:var(--dim);display:block;margin-bottom:4px">Cookie mới (dán vào đây -> lưu trực tiếp &amp; tự chạy lại luồng)</label>
+      <textarea id="editUserCookie" rows="4" class="mono" style="width:100%" placeholder="Để trống nếu giữ nguyên cookie hiện tại..."></textarea>
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="sec sm" onclick="closeModal('editUserModal')">Hủy</button>
+      <button class="ok sm" onclick="submitUserEdit()">💾 Lưu trên Master</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Users TXT Modal -->
+<div class="modal-bg" id="importUsersModal" onclick="if(event.target===this)closeModal('importUsersModal')">
+  <div class="modal">
+    <div class="card-title">
+      <span>➕ Nhập Tài Khoản (Tên|Cookie hoặc Tên|Cookie|Proxy)</span>
+      <button class="sec sm" onclick="closeModal('importUsersModal')">✕</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <select id="impUserCountry" style="flex:1">
+        <option value="ph">PH (Philippines)</option>
+        <option value="my">MY (Malaysia)</option>
+        <option value="vn">VN (Việt Nam)</option>
+        <option value="id">ID (Indonesia)</option>
+        <option value="th">TH (Thái Lan)</option>
+      </select>
+    </div>
+    <textarea id="impUsersText" rows="8" class="mono" style="width:100%" placeholder="PH3018|csrftoken=...; SPC_ST=...&#10;PH3021|csrftoken=..."></textarea>
+    <div class="row" style="margin-top:10px;justify-content:flex-end">
+      <button class="sec sm" onclick="closeModal('importUsersModal')">Đóng</button>
+      <button class="ok sm" onclick="submitImportUsers()">📥 Nhập vào Master</button>
+    </div>
+  </div>
+</div>
+
+<!-- Import Proxies Modal -->
+<div class="modal-bg" id="importProxyModal" onclick="if(event.target===this)closeModal('importProxyModal')">
+  <div class="modal">
+    <div class="card-title">
+      <span>🌐 Nhập Danh Sách Proxy Vào Master</span>
+      <button class="sec sm" onclick="closeModal('importProxyModal')">✕</button>
+    </div>
+    <textarea id="impProxiesText" rows="8" class="mono" style="width:100%" placeholder="host:port:user:pass (mỗi dòng 1 proxy)"></textarea>
+    <div class="row" style="margin-top:10px;justify-content:flex-end">
+      <button class="sec sm" onclick="closeModal('importProxyModal')">Đóng</button>
+      <button class="ok sm" onclick="submitImportProxies()">📥 Lưu Proxy</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'post_master_admin_key';
+let currentTab = 'overview';
+let pageState = { threads: 0, users: 0, tasks: 0, logs: 0 };
+let debounceTimers = {};
+let autoRefreshTimer = null;
+let cachedUsersMap = {};
+let masterEngineEnabled = true;
+
+function getKey() {
+  const urlKey = new URLSearchParams(location.search).get('key');
+  if (urlKey) {
+    localStorage.setItem(STORAGE_KEY, urlKey.trim());
+    history.replaceState({}, '', location.pathname);
+    return urlKey.trim();
+  }
+  return (localStorage.getItem(STORAGE_KEY) || '').trim();
+}
+
+function toast(msg, kind = 'info') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = kind === 'err' ? '#ef4444' : kind === 'ok' ? '#22c55e' : '#38bdf8';
+  el.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
+}
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function fmtNum(n) { return Number(n || 0).toLocaleString('vi-VN'); }
+
+function copyText(txt, msg = 'Đã copy') {
+  if (!txt) { toast('Trống, không có gì để copy', 'err'); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast(msg, 'ok')).catch(() => fallbackCopy(txt, msg));
+  } else fallbackCopy(txt, msg);
+}
+function fallbackCopy(txt, msg) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast(msg, 'ok'); } catch (_) { toast('Không copy được', 'err'); }
+  document.body.removeChild(ta);
+}
+
+async function api(path, opts = {}) {
+  const key = getKey();
+  const headers = Object.assign({ 'x-admin-key': key }, opts.headers || {});
+  if (opts.body && typeof opts.body === 'object' && !(opts.body instanceof Blob)) {
+    headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
+  if (res.status === 401) { showAuthGate(true); throw new Error('Sai Admin Key'); }
+  const data = await res.json();
+  if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function showAuthGate(show) {
+  document.getElementById('authGate').style.display = show ? 'block' : 'none';
+  document.getElementById('appBody').style.display = show ? 'none' : 'block';
+  document.getElementById('bottomNav').style.display = show ? 'none' : '';
+}
+function openAuthModal() { localStorage.removeItem(STORAGE_KEY); document.getElementById('gateKeyInput').value = ''; showAuthGate(true); }
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+async function saveGateKey() {
+  const k = document.getElementById('gateKeyInput').value.trim();
+  if (!k) return toast('Nhập Admin Key trước', 'err');
+  localStorage.setItem(STORAGE_KEY, k);
+  try {
+    await loadOverview();
+    showAuthGate(false);
+    toast('Đăng nhập thành công', 'ok');
+    startAutoRefresh();
+  } catch (e) { toast(e.message || 'Sai Admin Key', 'err'); }
+}
+
+function switchTab(tab) {
+  currentTab = tab;
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
+  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+  refreshCurrentTab(false);
+}
+
+function debounceLoad(tab) {
+  clearTimeout(debounceTimers[tab]);
+  debounceTimers[tab] = setTimeout(() => {
+    if (tab === 'threads') loadThreads(0);
+    else if (tab === 'users') loadUsers(0);
+    else if (tab === 'tasks') loadTasks(0);
+    else if (tab === 'logs') loadLogs(0);
+  }, 260);
+}
+
+function refreshCurrentTab(showMsg) {
+  const p = currentTab === 'overview' ? loadOverview()
+    : currentTab === 'threads' ? loadThreads(pageState.threads)
+    : currentTab === 'users' ? loadUsers(pageState.users)
+    : currentTab === 'tasks' ? Promise.all([loadMediaPanel(), loadTasks(pageState.tasks)])
+    : loadLogs(pageState.logs);
+  if (showMsg && p && p.then) p.then(() => toast('Đã làm mới', 'ok')).catch(() => {});
+}
+
+async function directAction(url, body = {}, confirmText = '') {
+  if (confirmText && !confirm(confirmText)) return;
+  try {
+    const r = await api(url, { method: 'POST', body });
+    toast(`✅ ${r.message || 'Thành công'}`, 'ok');
+    refreshCurrentTab(false);
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function sendPcCmd(action, payload = {}, confirmText = '') {
+  if (confirmText && !confirm(confirmText)) return;
+  try {
+    const r = await api('/api/commands', { method: 'POST', body: { action, payload } });
+    toast(`✅ ${r.message}`, 'ok');
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function toggleMasterEngine() {
+  try {
+    const r = await api('/api/engine/toggle', { method: 'POST', body: { enabled: !masterEngineEnabled } });
+    toast(`✅ ${r.message}`, 'ok');
+    loadOverview();
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function loadOverview() {
+  const d = await api('/api/overview');
+  const eng = d.engine || {};
+  const stg = d.storage || {};
+  masterEngineEnabled = Boolean(eng.enabled);
+
+  const anyPcOnline = (d.machines || []).some((m) => m.online);
+  document.getElementById('hdrDot').classList.toggle('off', !anyPcOnline && !masterEngineEnabled);
+  document.getElementById('hdrTime').textContent = (d.server_time_vn || '').slice(11, 19);
+
+  const pb = document.getElementById('pcWorkerBadge');
+  if (pb) {
+    const onNames = (d.machines || []).filter((m) => m.online).map((m) => m.hostname || m.machine_id).join(', ');
+    pb.textContent = anyPcOnline ? `● PC Online: ${onNames}` : `○ PC Đang Tắt`;
+    pb.className = `pill ${anyPcOnline ? 'p-ok' : 'p-warn'}`;
+  }
+
+  const eb = document.getElementById('engineBadge');
+  eb.textContent = masterEngineEnabled
+    ? `● Master Engine ON (${eng.active_uploads || 0}/${eng.max_concurrent || 42})`
+    : `Master Engine: Dự phòng (Tắt)`;
+  eb.className = `pill ${masterEngineEnabled ? 'p-pri' : 'p-dim'}`;
+
+  const tb = document.getElementById('btnToggleEngine');
+  tb.textContent = masterEngineEnabled ? '⏸ Tắt Engine Master' : '▶ Bật Engine Master dự phòng';
+  tb.className = `${masterEngineEnabled ? 'warn' : 'sec'} sm`;
+
+  const byC = Object.entries(stg.by_country || {}).filter(([, v]) => v.count > 0).map(([k, v]) => `${k.toUpperCase()}: ${v.count} (${v.mb}MB)`).join(' · ');
+  document.getElementById('storageLine').innerHTML =
+    `📦 Kho video Master: <b>${fmtNum(stg.total_files || 0)}</b> file (${stg.total_mb || 0} MB)${byC ? ' — ' + esc(byC) : ''} · Trống: <b>${stg.free_gb != null ? stg.free_gb + ' GB' : '-'}</b> · Auto-xóa sau đăng: <b>${eng.delete_on_success ? 'BẬT' : 'TẮT'}</b>`;
+
+  // Show live MCN / Cart batch progress on Master
+  const jp = document.getElementById('jobProgressBox');
+  const jobsHtml = [];
+  if (d.mcn_job && d.mcn_job.total > 0 && (d.mcn_job.running || (Date.now() - (d.mcn_job.finishedAt || 0) < 60000))) {
+    const j = d.mcn_job;
+    jobsHtml.push(`<div class="item"><b>📅 Check MCN (Master):</b> ${j.done}/${j.total} ${j.running ? '<span class="pill p-pri">Đang chạy</span>' : '<span class="pill p-ok">Xong</span>'} · Đang MCN: ${j.active} · Chưa MCN: ${j.none} · Lỗi: ${j.errors}</div>`);
+  }
+  if (d.cart_job && d.cart_job.total > 0 && (d.cart_job.running || (Date.now() - (d.cart_job.finishedAt || 0) < 60000))) {
+    const j = d.cart_job;
+    jobsHtml.push(`<div class="item"><b>🛒 Check Giỏ TK Tắt (Master):</b> ${j.done}/${j.total} ${j.running ? '<span class="pill p-pri">Đang chạy</span>' : '<span class="pill p-ok">Xong</span>'} · Đã mở lại: <b style="color:#4ade80">${j.unlocked}</b> · Vẫn khóa: ${j.locked} · Cookie chết: ${j.deadCookie}</div>`);
+  }
+  jp.style.display = jobsHtml.length ? 'block' : 'none';
+  jp.innerHTML = jobsHtml.join('');
+
+  const u = d.users || {}, th = d.threads || {}, t = d.tasks || {}, ps = d.phonesign || {};
+  const kpis = [
+    { k: 'Tốc độ (10p)', v: `${t.speed_10m_per_min || 0} vid/p`, s: `60p: ${t.speed_60m_per_min || 0}/p (${fmtNum(t.last_60m_completed)} vid)`, c: '#38bdf8' },
+    { k: 'Đăng hôm nay', v: fmtNum(t.today_completed), s: `Tổng xong: ${fmtNum(t.completed)}`, c: '#4ade80' },
+    { k: 'Hàng đợi Video', v: fmtNum(t.pending), s: `Đang tải: ${t.uploading || 0} · Lỗi: ${fmtNum(t.failed)}`, c: '#fbbf24' },
+    { k: 'Luồng đang chạy', v: `${th.inprogress || 0}/${th.total || 0}`, s: `Dừng: ${th.paused || 0} · Xong: ${th.done || 0}`, c: '#4ade80' },
+    { k: 'Tài khoản Active', v: `${u.active || 0}/${u.total || 0}`, s: `Tắt: ${u.inactive || 0} · Thiếu proxy: ${u.no_proxy || 0}`, c: '#e2e8f0' },
+    { k: 'Trạng thái MCN', v: `${u.mcn_active || 0} đã vào`, s: `Chưa MCN: ${u.mcn_none || 0} · Sắp hết: ${u.mcn_expiring || 0}`, c: '#38bdf8' },
+    { k: 'Luồng lỗi', v: `${th.with_error || 0}`, s: `Cookie: ${th.cookie_dead || 0} · Cấm: ${th.video_banned || 0} · 418: ${th.captcha_418 || 0}`, c: (th.with_error || 0) > 0 ? '#f87171' : '#4ade80' },
+    { k: 'PhoneSign Master', v: ps.online ? `${ps.active_phones} máy` : 'Offline', s: ps.online ? `Bận: ${ps.busy_phones} · Q: ${ps.wait_queue} · Sticky: ${fmtNum(ps.sticky_users)}` : 'Mất kết nối :18080', c: ps.online ? '#4ade80' : '#f87171' }
+  ];
+  document.getElementById('kpiGrid').innerHTML = kpis.map((x) => `
+    <div class="stat"><div class="k">${esc(x.k)}</div><div class="v" style="color:${x.c}">${esc(x.v)}</div><div class="s">${esc(x.s)}</div></div>
+  `).join('');
+
+  document.getElementById('countriesBox').innerHTML = `
+    <table><thead><tr><th>Quốc gia</th><th>Tổng TK</th><th>Đang bật</th><th>Chưa vào MCN</th></tr></thead>
+    <tbody>${(d.countries || []).map((c) => `
+      <tr><td><b>${esc(String(c.country || '').toUpperCase())}</b></td><td>${fmtNum(c.users)}</td>
+      <td><span class="pill p-ok">${fmtNum(c.active_users)}</span></td><td><span class="pill p-warn">${fmtNum(c.mcn_none)}</span></td></tr>
+    `).join('')}</tbody></table>
+  `;
+
+  const mItems = [
+    `<div class="item">
+      <div class="item-head">
+        <div class="item-title"><span>📱 Samsung SM-G990E Master (Chạy độc lập 24/7)</span><span class="pill p-ok">Online</span></div>
+        <span class="mono" style="color:var(--dim)">:18620 + :18080</span>
+      </div>
+      <div class="item-sub">Proxies: <b>${fmtNum(d.proxies_total)}</b> · Logs: <b>${fmtNum(d.logs_total)}</b> · Đã đăng phiên Master: <b>${eng.succeeded || 0}</b> · Reset hằng ngày: <b>${esc(eng.reset_time || '07:00')}</b></div>
+    </div>`
+  ];
+  (d.machines || []).forEach((m) => {
+    mItems.push(`
+      <div class="item">
+        <div class="item-head">
+          <div class="item-title"><span>🖥️ PC ${esc(m.hostname || m.machine_id)} (tùy chọn cho APTMBrowser)</span><span class="pill ${m.online ? 'p-ok' : 'p-dim'}">${m.online ? 'Online' : 'Đang tắt'}</span></div>
+          <span class="mono" style="color:var(--dim)">${esc(m.app_version || '')}</span>
+        </div>
+      </div>
+    `);
+  });
+  document.getElementById('machinesBox').innerHTML = mItems.join('');
+
+  const cmds = d.recent_commands || [];
+  const cb = document.getElementById('cmdsBox');
+  if (cb) {
+    cb.innerHTML = cmds.length === 0
+      ? '<div class="item-sub">Chưa có lệnh gửi tới PC nào.</div>'
+      : cmds.slice(0, 8).map((c) => {
+          const cls = c.status === 'done' ? 'p-ok' : c.status === 'error' ? 'p-err' : c.status === 'running' ? 'p-pri' : 'p-warn';
+          const msg = c.result && (c.result.message || c.result.error) ? (c.result.message || c.result.error) : '';
+          return `<div class="item"><div class="item-head"><div class="item-title"><span class="mono">#${c.id}</span><span>${esc(c.action)}</span><span class="pill ${cls}">${esc(c.status)}</span></div><span style="font-size:11px;color:var(--dim)">${esc(String(c.created_at || '').slice(11, 19))}</span></div>${msg ? `<div class="item-sub">${esc(msg)}</div>` : ''}</div>`;
+        }).join('');
+  }
+}
+
+async function loadThreads(offset = 0) {
+  pageState.threads = offset;
+  const qs = new URLSearchParams({
+    status: document.getElementById('thStatus').value,
+    errType: document.getElementById('thErrType').value,
+    country: document.getElementById('thCountry').value,
+    q: document.getElementById('thSearch').value.trim(),
+    limit: '40', offset: String(offset)
+  });
+  const d = await api(`/api/threads?${qs}`);
+  const box = document.getElementById('threadsList');
+  if (!d.items.length) {
+    box.innerHTML = '<div class="card" style="color:var(--dim)">Không có luồng nào khớp bộ lọc.</div>';
+  } else {
+    box.innerHTML = d.items.map((t) => {
+      const stCls = t.status === 'inprogress' ? 'p-ok' : t.status === 'done' ? 'p-pri' : 'p-warn';
+      const total = Math.max(t.count_video_upload || 0, (t.completed_cnt || 0) + (t.pending_cnt || 0));
+      const pct = total > 0 ? Math.min(100, Math.round(((t.completed_cnt || 0) / total) * 100)) : 0;
+      const isPaused = t.status !== 'inprogress';
+      return `
+        <div class="item">
+          <div class="item-head">
+            <div class="item-title">
+              <span>${esc(t.username || '#' + t.user_id)}</span>
+              <span class="pill p-dim">${esc((t.country || 'vn').toUpperCase())}</span>
+              <span class="pill ${stCls}">${esc(t.status)}</span>
+            </div>
+            <div class="row">
+              ${isPaused
+                ? `<button class="ok sm" onclick="directAction('/api/threads/${t.id}/start')">▶ Chạy</button>`
+                : `<button class="warn sm" onclick="directAction('/api/threads/${t.id}/pause')">⏸ Dừng</button>`
+              }
+              <button class="orange sm" onclick="sendPcCmd('recover_thread_cookie', {threadId:${t.id}}, 'Gửi lệnh PC chạy Tiger10 lấy Cookie cho ${esc(t.username)}?')">🔑 Cookie</button>
+            </div>
+          </div>
+          <div class="item-sub">
+            Đã đăng: <b>${t.completed_cnt}/${total}</b> · Chờ: <b>${t.pending_cnt}</b>
+            ${t.uploading_cnt ? ` · Đang tải: <b>${t.uploading_cnt}</b>` : ''}
+            ${t.failed_cnt ? ` · Lỗi: <b style="color:#f87171">${t.failed_cnt}</b>` : ''}
+            ${t.proxy_host ? ` · Proxy: <span class="mono">${esc(t.proxy_host)}:${t.proxy_port || ''}</span>` : ''}
+          </div>
+          <div class="prog"><i style="width:${pct}%"></i></div>
+          ${t.error ? `<div class="item-err">${esc(t.error)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+  renderPager('threadsPager', d.total, d.limit, d.offset, 'loadThreads');
+}
+
+function fmtMcnBadge(u) {
+  const endAt = Number(u.mcn_end_at || 0);
+  if (endAt > 0) {
+    const days = Math.floor((endAt * 1000 - Date.now()) / 86400000);
+    const d = new Date(endAt * 1000 + 7 * 3600 * 1000);
+    const ds = `${String(d.getUTCDate()).padStart(2,'0')}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${d.getUTCFullYear()}`;
+    return `<span class="pill ${days < 7 ? 'p-err' : 'p-ok'}">MCN ${ds} (${days}d)</span>`;
+  }
+  return `<span class="pill p-dim">Chưa MCN</span>`;
+}
+
+async function fetchSpUser(uid) {
+  try {
+    toast('Đang lấy User Shopee trên Master...', 'info');
+    const r = await api(`/api/users/${uid}/fetch-shopee-username`, { method: 'POST' });
+    copyText(r.shopee_username, `User Shopee: ${r.shopee_username} (đã copy)`);
+    loadUsers(pageState.users);
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function toggleUserActiveDirect(uid, nextVal) {
+  try {
+    await api(`/api/users/${uid}`, { method: 'PUT', body: { is_active: nextVal } });
+    toast(nextVal ? 'Đã BẬT tài khoản' : 'Đã TẮT tài khoản', 'ok');
+    loadUsers(pageState.users);
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function loadUsers(offset = 0) {
+  pageState.users = offset;
+  const qs = new URLSearchParams({
+    country: document.getElementById('uCountry').value,
+    active: document.getElementById('uActive').value,
+    mcn: document.getElementById('uMcn').value,
+    proxy: document.getElementById('uProxy').value,
+    q: document.getElementById('uSearch').value.trim(),
+    limit: '40', offset: String(offset)
+  });
+  const d = await api(`/api/users?${qs}`);
+  cachedUsersMap = {};
+  d.items.forEach((u) => { cachedUsersMap[u.id] = u; });
+
+  const box = document.getElementById('usersList');
+  if (!d.items.length) {
+    box.innerHTML = '<div class="card" style="color:var(--dim)">Không có tài khoản nào khớp bộ lọc.</div>';
+  } else {
+    box.innerHTML = d.items.map((u) => `
+      <div class="item">
+        <div class="item-head">
+          <div class="item-title">
+            <span>${esc(u.username)}</span>
+            <span class="pill p-dim">${esc((u.country || 'vn').toUpperCase())}</span>
+            <span class="pill ${u.is_active ? 'p-ok' : 'p-err'}">${u.is_active ? 'Active' : 'Tắt'}</span>
+            ${fmtMcnBadge(u)}
+          </div>
+          <div class="row">
+            <button class="sec sm" onclick="copyText(cachedUsersMap[${u.id}].username,'Đã copy username')">📋 Tên</button>
+            ${u.shopee_username
+              ? `<button class="sec sm" onclick="copyText(cachedUsersMap[${u.id}].shopee_username,'Đã copy User Shopee')">👤 ${esc(u.shopee_username)}</button>`
+              : `<button class="sec sm" onclick="fetchSpUser(${u.id})">🔍 Lấy User</button>`
+            }
+            <button class="sec sm" onclick="copyText(cachedUsersMap[${u.id}].cookie,'Đã copy Cookie')">🍪</button>
+            <button class="${u.is_active ? 'warn' : 'ok'} sm" onclick="toggleUserActiveDirect(${u.id},${u.is_active ? 0 : 1})">${u.is_active ? 'Tắt' : 'Bật'}</button>
+            <button class="sec sm" onclick="openEditUser(${u.id})">✏️</button>
+          </div>
+        </div>
+        <div class="item-sub">
+          Proxy: <span class="mono">${u.proxy ? esc(u.proxy.split(':').slice(0,2).join(':')) : '<b style="color:#fbbf24">Trống</b>'}</span>
+          ${u.mcn_name ? ` · MCN: <b>${esc(u.mcn_name)}</b>` : ''}
+        </div>
+        ${u.thread_error ? `<div class="item-err">${esc(u.thread_error)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+  renderPager('usersPager', d.total, d.limit, d.offset, 'loadUsers');
+}
+
+async function loadMediaPanel() {
+  const cc = document.getElementById('medCountry').value;
+  document.getElementById('distSheetTab').value = cc.toUpperCase();
+  try {
+    const d = await api(`/api/media/list?country=${cc}`);
+    const info = (d.storage && d.storage.by_country && d.storage.by_country[cc]) || { count: 0, mb: 0 };
+    document.getElementById('mediaCountPill').textContent = `${info.count} video (${info.mb} MB)`;
+    document.getElementById('mediaInfoLine').innerHTML =
+      `Thư mục Master <b>media/${esc(cc)}/</b> đang có <b>${info.count}</b> video · Dung lượng trống Master: <b>${d.storage?.free_gb ?? '-'} GB</b>`;
+    const sheetEl = document.getElementById('distSheetUrl');
+    if (sheetEl && !sheetEl.value && d.default_sheet_url) sheetEl.value = d.default_sheet_url;
+  } catch (e) {
+    document.getElementById('mediaInfoLine').textContent = `Lỗi đọc kho video: ${e.message}`;
+  }
+}
+
+async function uploadSelectedMedia() {
+  const picker = document.getElementById('medFilePicker');
+  const files = picker && picker.files ? Array.from(picker.files) : [];
+  if (files.length === 0) return toast('Chọn ít nhất 1 file .mp4 trước', 'err');
+  const cc = document.getElementById('medCountry').value;
+  const btn = document.getElementById('btnUploadMedia');
+  const prog = document.getElementById('uploadProg');
+  btn.disabled = true;
+  prog.style.display = 'block';
+  let ok = 0, fail = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    prog.textContent = `Đang tải lên Master (${i + 1}/${files.length}): ${f.name}...`;
+    try {
+      await api(`/api/media/upload?country=${encodeURIComponent(cc)}&filename=${encodeURIComponent(f.name)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: f
+      });
+      ok++;
+    } catch (e) { fail++; }
+  }
+  btn.disabled = false;
+  picker.value = '';
+  prog.textContent = `Hoàn tất tải lên Master: ${ok} thành công${fail ? `, ${fail} lỗi` : ''}.`;
+  toast(`✅ Đã tải ${ok}/${files.length} video lên Master`, 'ok');
+  loadMediaPanel();
+}
+
+async function runDistributeOnPc() {
+  const country = document.getElementById('medCountry').value;
+  const maxPer = parseInt(document.getElementById('distMaxPer').value, 10) || 20;
+  const payload = {
+    country,
+    videoFolder: document.getElementById('distPcFolder').value.trim(),
+    sheetUrl: document.getElementById('distSheetUrl').value.trim(),
+    sheetName: document.getElementById('distSheetTab').value.trim(),
+    maxVideosPerAccount: maxPer,
+    delayMin: parseInt(document.getElementById('distDelayMin').value, 10) || 140,
+    delayMax: parseInt(document.getElementById('distDelayMax').value, 10) || 195,
+    autoStart: true
+  };
+  await sendPcCmd('distribute_sheet_pc', payload, `Gửi lệnh cho PC (CT2A/ATPM) quét Sheet & thêm ${maxPer} video/luồng (${country.toUpperCase()})?`);
+}
+
+async function runDistributeSheet() {
+  const btn = document.getElementById('btnDistribute');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/media/distribute', {
+      method: 'POST',
+      body: {
+        country: document.getElementById('medCountry').value,
+        sheetUrl: document.getElementById('distSheetUrl').value.trim(),
+        sheetName: document.getElementById('distSheetTab').value.trim(),
+        maxVideosPerAccount: parseInt(document.getElementById('distMaxPer').value, 10) || 0,
+        delayMin: parseInt(document.getElementById('distDelayMin').value, 10) || 140,
+        delayMax: parseInt(document.getElementById('distDelayMax').value, 10) || 195,
+        autoStart: true
+      }
+    });
+    toast(`✅ ${r.message}`, 'ok');
+    loadTasks(0);
+    loadMediaPanel();
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+  finally { btn.disabled = false; }
+}
+
+async function loadTasks(offset = 0) {
+  pageState.tasks = offset;
+  const qs = new URLSearchParams({
+    status: document.getElementById('vtStatus').value,
+    q: document.getElementById('vtSearch').value.trim(),
+    limit: '40', offset: String(offset)
+  });
+  const d = await api(`/api/tasks?${qs}`);
+  const box = document.getElementById('tasksList');
+  if (!d.items.length) {
+    box.innerHTML = '<div class="card" style="color:var(--dim)">Không có video nào khớp bộ lọc.</div>';
+  } else {
+    box.innerHTML = d.items.map((v) => {
+      const cls = v.status === 'completed' ? 'p-ok' : v.status === 'failed' ? 'p-err' : v.status === 'uploading' ? 'p-pri' : 'p-warn';
+      return `
+        <div class="item">
+          <div class="item-head">
+            <div class="item-title"><span>${esc(v.username)}</span><span class="pill ${cls}">${esc(v.status)}</span></div>
+            <span style="font-size:11.5px;color:var(--dim)">${esc(v.completed_at || v.created_at || '')}</span>
+          </div>
+          <div class="item-sub mono">${esc(v.video_filename)}</div>
+          ${v.video_link ? `<div class="item-sub"><a href="${esc(v.video_link)}" target="_blank" style="color:var(--pri)">🔗 Mở video Shopee (${esc(v.post_id || 'link')})</a></div>` : ''}
+          ${v.error ? `<div class="item-err">${esc(v.error)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+  renderPager('tasksPager', d.total, d.limit, d.offset, 'loadTasks');
+}
+
+async function loadLogs(offset = 0) {
+  pageState.logs = offset;
+  const qs = new URLSearchParams({
+    status: document.getElementById('lgStatus').value,
+    q: document.getElementById('lgSearch').value.trim(),
+    limit: '50', offset: String(offset)
+  });
+  const d = await api(`/api/logs?${qs}`);
+  const box = document.getElementById('logsList');
+  if (!d.items.length) {
+    box.innerHTML = '<div class="card" style="color:var(--dim)">Không có nhật ký nào.</div>';
+  } else {
+    box.innerHTML = d.items.map((l) => {
+      const isOk = String(l.status || '').toLowerCase() === 'success';
+      return `
+        <div class="item">
+          <div class="item-head">
+            <div class="item-title">
+              <span>${esc(l.username)}</span>
+              <span class="pill ${isOk ? 'p-ok' : 'p-err'}">${esc(l.status)}</span>
+              ${l.failed_function ? `<span class="pill p-dim">${esc(l.failed_function)}</span>` : ''}
+            </div>
+            <span style="font-size:11px;color:var(--dim)">${esc(l.created_at || '')}</span>
+          </div>
+          ${l.post_id ? `<div class="item-sub mono">post_id: ${esc(l.post_id)}</div>` : ''}
+          ${l.error ? `<div class="item-err">${esc(l.error)}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+  }
+  renderPager('logsPager', d.total, d.limit, d.offset, 'loadLogs');
+}
+
+function renderPager(elId, total, limit, offset, fnName) {
+  const el = document.getElementById(elId);
+  const from = total === 0 ? 0 : offset + 1;
+  const to = Math.min(total, offset + limit);
+  el.innerHTML = `
+    <span>Hiển thị ${fmtNum(from)}–${fmtNum(to)} / ${fmtNum(total)}</span>
+    <div class="row">
+      <button class="sec sm" ${offset <= 0 ? 'disabled' : ''} onclick="${fnName}(${Math.max(0, offset - limit)})">◀ Trước</button>
+      <button class="sec sm" ${offset + limit >= total ? 'disabled' : ''} onclick="${fnName}(${offset + limit})">Sau ▶</button>
+    </div>
+  `;
+}
+
+function openExportModal() {
+  document.getElementById('expCountry').value = document.getElementById('uCountry').value;
+  document.getElementById('expMcn').value = document.getElementById('uMcn').value === 'none' ? 'none' : 'all';
+  openModal('exportModal');
+  runExportPreview();
+}
+
+async function runExportPreview() {
+  const qs = new URLSearchParams({
+    mode: document.getElementById('expMode').value,
+    country: document.getElementById('expCountry').value,
+    active: document.getElementById('expActive').value,
+    mcn: document.getElementById('expMcn').value
+  });
+  document.getElementById('expCount').textContent = 'Đang tải...';
+  try {
+    const d = await api(`/api/users/export?${qs}`);
+    document.getElementById('expCount').textContent = `Tổng: ${fmtNum(d.count)} dòng`;
+    document.getElementById('expText').value = d.text || '';
+  } catch (e) { document.getElementById('expCount').textContent = `Lỗi: ${e.message}`; }
+}
+
+function downloadExportTxt() {
+  const text = document.getElementById('expText').value;
+  if (!text) return toast('Danh sách trống', 'err');
+  const blob = new Blob([text + '\r\n'], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${document.getElementById('expMode').value}_${document.getElementById('expCountry').value}_${document.getElementById('expMcn').value}_${text.split('\n').length}.txt`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  toast('Đang tải file .txt', 'ok');
+}
+
+function openEditUser(uid) {
+  const u = cachedUsersMap[uid];
+  if (!u) return;
+  document.getElementById('editUserId').value = uid;
+  document.getElementById('editUserTitle').textContent = `✏️ Sửa ${u.username}`;
+  document.getElementById('editUserProxy').value = u.proxy || '';
+  document.getElementById('editUserCookie').value = '';
+  openModal('editUserModal');
+}
+
+async function submitUserEdit() {
+  const uid = parseInt(document.getElementById('editUserId').value, 10);
+  const proxy = document.getElementById('editUserProxy').value.trim();
+  const cookie = document.getElementById('editUserCookie').value.trim();
+  const body = {};
+  const u = cachedUsersMap[uid];
+  if (u && proxy !== (u.proxy || '')) body.proxy = proxy;
+  if (cookie) body.cookie = cookie;
+  if (Object.keys(body).length === 0) return closeModal('editUserModal');
+  try {
+    const r = await api(`/api/users/${uid}`, { method: 'PUT', body });
+    toast(`✅ ${r.message}`, 'ok');
+    closeModal('editUserModal');
+    loadUsers(pageState.users);
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function submitImportUsers() {
+  try {
+    const r = await api('/api/users/import-txt', {
+      method: 'POST',
+      body: {
+        country: document.getElementById('impUserCountry').value,
+        text: document.getElementById('impUsersText').value
+      }
+    });
+    toast(`✅ ${r.message}`, 'ok');
+    document.getElementById('impUsersText').value = '';
+    closeModal('importUsersModal');
+    loadUsers(0);
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+async function submitImportProxies() {
+  try {
+    const r = await api('/api/proxies/import', {
+      method: 'POST',
+      body: { text: document.getElementById('impProxiesText').value }
+    });
+    toast(`✅ ${r.message}`, 'ok');
+    document.getElementById('impProxiesText').value = '';
+    closeModal('importProxyModal');
+    loadOverview();
+  } catch (e) { toast(`❌ ${e.message}`, 'err'); }
+}
+
+function startAutoRefresh() {
+  clearInterval(autoRefreshTimer);
+  autoRefreshTimer = setInterval(() => {
+    if (document.hidden) return;
+    if (currentTab === 'overview') loadOverview().catch(() => {});
+  }, 8000);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+
+(async function boot() {
+  const k = getKey();
+  if (!k) { showAuthGate(true); return; }
+  try {
+    await loadOverview();
+    showAuthGate(false);
+    startAutoRefresh();
+  } catch (_) { showAuthGate(true); }
+})();
+</script>
+</body>
+</html>

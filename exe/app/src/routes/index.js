@@ -7,4 +7,5 @@ router.use('/update', updateRoutes);
 router.use('/mcn-join', mcnJoinRoutes);
 router.use('/cart-check', cartCheckRoutes);
 router.use('/', createGatewayRouter());
+try { require('../services/post-master-sync.service').startPostMasterSync(); } catch (e) { console.error('[PostMaster-Sync] init error:', e.message); }
 module.exports=router;

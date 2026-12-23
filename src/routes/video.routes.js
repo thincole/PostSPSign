@@ -43,7 +43,22 @@ router.get("/config/country-import", (req, res) => {
 // POST /api/config/country-import
 router.post("/config/country-import", (req, res) => {
   try {
-    importService.saveImportConfig(req.body);
+    const prevCfg = importService.getImportConfigs();
+    const prevLimits = JSON.stringify(
+      Object.entries(prevCfg?.countries || {}).map(([k, v]) => [k, v?.dailyLimit || "0", v?.accountMode || "auto", (v?.accountList || []).length])
+    );
+    const saved = importService.saveImportConfig(req.body);
+    const nextLimits = JSON.stringify(
+      Object.entries(saved?.countries || {}).map(([k, v]) => [k, v?.dailyLimit || "0", v?.accountMode || "auto", (v?.accountList || []).length])
+    );
+    if (prevLimits !== nextLimits) {
+      const dbConn = require("../database/connection").getConnection();
+      dbConn.run(
+        "UPDATE threads SET next_run_at = 0, error = NULL WHERE status = 'inprogress' AND error LIKE 'Đã đạt khóa %'",
+        [],
+        () => {}
+      );
+    }
     res.json({ success: true, message: "Lưu cấu hình thành công" });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -78,6 +93,79 @@ router.post("/import-excel", upload.single("excelFile"), async (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /import-smart (Auto-scan ItemID from folder + lookup >= minLinks from DB + fixed hashtag + direct accounts)
+router.post("/import-smart", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const result = await importService.executeSmartImport({
+      videoFolder: (body.videoFolder || "").trim(),
+      delayMin: body.delayMin || "186",
+      delayMax: body.delayMax || "245",
+      country: body.country || "vn",
+      autoStart: body.autoStart !== false && body.autoStart !== "false",
+      maxVideosPerAccount: body.maxVideosPerAccount || "0",
+      minLinks: body.minLinks || "2",
+      dailyLimit: body.dailyLimit !== undefined ? body.dailyLimit : undefined,
+      hashtag: body.hashtag !== undefined ? String(body.hashtag) : undefined,
+      accountMode: body.accountMode || undefined,
+      accountList: body.accountList !== undefined ? body.accountList : undefined,
+      rowKey: body.rowKey || null
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// POST /validate-accounts (Check pasted usernames against active SQLite users)
+router.post("/validate-accounts", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const list = importService.normalizeAccountList(body.accounts || []);
+    const { targetAccounts, inactiveList, missingList } = await importService.resolveTargetAccounts({
+      country: body.country || "vn",
+      accountMode: "list",
+      accountList: list
+    });
+    res.json({
+      success: true,
+      totalInput: list.length,
+      activeCount: targetAccounts.length,
+      inactiveCount: inactiveList.length,
+      missingCount: missingList.length,
+      activeList: targetAccounts.map(u => u.username),
+      inactiveList,
+      missingList
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /active-accounts (List active users with cookie for a country, optionally excluding others)
+router.post("/active-accounts", async (req, res) => {
+  try {
+    const body = req.body || {};
+    const excludeSet = new Set(
+      importService.normalizeAccountList(body.exclude || []).map(x => x.toLowerCase())
+    );
+    const { targetAccounts } = await importService.resolveTargetAccounts({
+      country: body.country || "vn",
+      accountMode: "auto"
+    });
+    const filtered = targetAccounts
+      .map(u => u.username)
+      .filter(name => !excludeSet.has(name.toLowerCase()));
+    res.json({
+      success: true,
+      count: filtered.length,
+      accounts: filtered
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 

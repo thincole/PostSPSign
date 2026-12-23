@@ -145,15 +145,17 @@ const EXPORT_USERNAME_COUNTRY_LABELS = {
   tw: '🇹🇼 Đài Loan (tw)',
 };
 
-function getExportUsernamesList(countryFilter = 'all', activeFilter = 'all') {
+function getExportUsernamesList(countryFilter = 'all', activeFilter = 'all', mcnFilter = 'all') {
   const rows = document.querySelectorAll('#userTableBody tr.user-row');
   const usernames = [];
   rows.forEach((row) => {
     const country = (row.dataset.country || 'vn').toLowerCase();
     const activeSwitch = row.querySelector('.user-active-switch');
     const isActive = activeSwitch ? activeSwitch.checked : true;
+    const mcnState = (row.dataset.mcnState || 'unchecked').toLowerCase();
     if (countryFilter !== 'all' && country !== countryFilter) return;
     if (activeFilter === 'active' && !isActive) return;
+    if (mcnFilter === 'none' && !(mcnState === 'none' || mcnState === 'unchecked')) return;
 
     const rawName = (
       row.dataset.usernameRaw ||
@@ -197,6 +199,17 @@ function showExportUsernamesModal() {
     countrySelect.value = orderedCodes.includes(prevValue) ? prevValue : 'all';
   }
 
+  const pageMcnFilter = document.getElementById('userMcnFilter');
+  const mcnAllRadio = document.getElementById('exportMcnAll');
+  const mcnNoneRadio = document.getElementById('exportMcnNone');
+  if (mcnAllRadio && mcnNoneRadio) {
+    if (pageMcnFilter && pageMcnFilter.value === 'none') {
+      mcnNoneRadio.checked = true;
+    } else {
+      mcnAllRadio.checked = true;
+    }
+  }
+
   updateExportUsernamesPreview();
   const modalEl = document.getElementById('exportUsernamesModal');
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -206,6 +219,7 @@ function showExportUsernamesModal() {
 function updateExportUsernamesPreview() {
   const countryEl = document.getElementById('exportUsernameCountry');
   const activeRadio = document.querySelector('input[name="exportUsernameActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportUsernameMcn"]:checked');
   const previewEl = document.getElementById('exportUsernamePreview');
   const badgeEl = document.getElementById('exportUsernameCountBadge');
   const copyBtn = document.getElementById('btnCopyExportUsernames');
@@ -213,7 +227,8 @@ function updateExportUsernamesPreview() {
 
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'active';
-  const list = getExportUsernamesList(country, activeScope);
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
+  const list = getExportUsernamesList(country, activeScope, mcnScope);
 
   if (badgeEl) {
     badgeEl.textContent = `${list.length} tài khoản`;
@@ -253,9 +268,11 @@ function copyExportedUsernames() {
 function downloadExportedUsernames() {
   const countryEl = document.getElementById('exportUsernameCountry');
   const activeRadio = document.querySelector('input[name="exportUsernameActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportUsernameMcn"]:checked');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'active';
-  const list = getExportUsernamesList(country, activeScope);
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
+  const list = getExportUsernamesList(country, activeScope, mcnScope);
 
   if (list.length === 0) {
     showToast('Không có username nào để xuất', 'warning');
@@ -267,8 +284,9 @@ function downloadExportedUsernames() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const suffixActive = activeScope === 'active' ? 'kich_hoat' : 'tat_ca';
+  const suffixMcn = mcnScope === 'none' ? '_chua_mcn' : '';
   a.href = url;
-  a.download = `usernames_${country}_${suffixActive}_${list.length}.txt`;
+  a.download = `usernames_${country}_${suffixActive}${suffixMcn}_${list.length}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -810,12 +828,22 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function assignRandomProxies() {
-  const selectedCheckboxes = document.querySelectorAll('.user-checkbox:checked');
-  if (selectedCheckboxes.length === 0) {
-    showToast('Vui lòng chọn ít nhất một người dùng', 'warning');
+  const selectedCheckboxes = document.querySelectorAll('#userTableBody tr.user-row:not(.d-none) .user-checkbox:checked');
+  let userIds = Array.from(selectedCheckboxes)
+    .map(box => parseInt(box.dataset.userId, 10))
+    .filter(id => !isNaN(id));
+
+  // Nếu không tích chọn dòng nào -> tự lấy toàn bộ tài khoản đang hiển thị (backend chỉ chèn cho TK chưa có proxy)
+  if (userIds.length === 0) {
+    userIds = Array.from(document.querySelectorAll('#userTableBody tr.user-row:not(.d-none)'))
+      .map(row => parseInt(row.dataset.userId, 10))
+      .filter(id => !isNaN(id));
+  }
+
+  if (userIds.length === 0) {
+    showToast('Không có tài khoản nào để chèn proxy', 'warning');
     return;
   }
-  const userIds = Array.from(selectedCheckboxes).map(box => box.dataset.userId);
 
   fetch('/api/users/assign-random-proxy', {
     method: 'POST',
@@ -825,8 +853,9 @@ function assignRandomProxies() {
     .then(res => res.json())
     .then(data => {
       if (data.success) {
-        showToast(data.message || 'Chèn proxy ngẫu nhiên thành công', 'success');
-        loadUsers();
+        const assignedCount = Number(data.assigned ?? 0);
+        showToast(data.message || 'Chèn proxy thành công', assignedCount > 0 ? 'success' : 'info');
+        if (assignedCount > 0) loadUsers();
       } else {
         showToast(data.error || 'Lỗi chèn proxy', 'error');
       }
@@ -1620,7 +1649,7 @@ function _getRowShopeeUsernameRaw(row) {
   return '';
 }
 
-function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', includeLocal = false) {
+function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', includeLocal = false, mcnFilter = 'all') {
   const rows = document.querySelectorAll('#userTableBody tr.user-row');
   const lines = [];
   const rawShopeeUsers = [];
@@ -1631,9 +1660,11 @@ function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', i
     const country = (row.dataset.country || 'vn').toLowerCase();
     const activeSwitch = row.querySelector('.user-active-switch');
     const isActive = activeSwitch ? activeSwitch.checked : true;
+    const mcnState = (row.dataset.mcnState || 'unchecked').toLowerCase();
     if (countryFilter !== 'all' && country !== countryFilter) return;
     if (activeFilter === 'active' && !isActive) return;
     if (activeFilter === 'inactive' && isActive) return;
+    if (mcnFilter === 'none' && !(mcnState === 'none' || mcnState === 'unchecked')) return;
 
     matchedRows++;
     const spUser = _getRowShopeeUsernameRaw(row);
@@ -1685,6 +1716,17 @@ function showExportShopeeUsersModal() {
     countrySelect.value = orderedCodes.includes(prevValue) ? prevValue : 'all';
   }
 
+  const pageMcnFilter = document.getElementById('userMcnFilter');
+  const mcnAllRadio = document.getElementById('exportSpUserMcnAll');
+  const mcnNoneRadio = document.getElementById('exportSpUserMcnNone');
+  if (mcnAllRadio && mcnNoneRadio) {
+    if (pageMcnFilter && pageMcnFilter.value === 'none') {
+      mcnNoneRadio.checked = true;
+    } else {
+      mcnAllRadio.checked = true;
+    }
+  }
+
   updateExportShopeeUsersPreview();
   const modalEl = document.getElementById('exportShopeeUsersModal');
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -1694,6 +1736,7 @@ function showExportShopeeUsersModal() {
 function updateExportShopeeUsersPreview() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
   const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
   const previewEl = document.getElementById('exportShopeeUsersPreview');
   const badgeEl = document.getElementById('exportShopeeUsersCountBadge');
@@ -1706,8 +1749,9 @@ function updateExportShopeeUsersPreview() {
 
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
   const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
-  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal);
+  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal, mcnScope);
 
   if (summaryEl) {
     summaryEl.textContent = `Đã có User Shopee: ${info.rawShopeeUsers.length} / ${info.matchedRows} TK`;
@@ -1738,9 +1782,11 @@ function updateExportShopeeUsersPreview() {
 async function startBatchFetchShopeeUsers(btn) {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
-  const info = getExportShopeeUsersInfo(country, activeScope, false);
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
+  const info = getExportShopeeUsersInfo(country, activeScope, false, mcnScope);
 
   if (info.missingIds.length === 0) {
     showToast('Tất cả tài khoản trong bộ lọc đã có User Shopee', 'info');
@@ -1872,11 +1918,13 @@ async function copyExportedShopeeUsers() {
 function downloadExportedShopeeUsers() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
   const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
   const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
-  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal);
+  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal, mcnScope);
 
   if (info.lines.length === 0) {
     showToast('Không có User Shopee nào để xuất', 'warning');
@@ -1887,8 +1935,9 @@ function downloadExportedShopeeUsers() {
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
+  const suffixMcn = mcnScope === 'none' ? '_chua_mcn' : '';
   a.href = url;
-  a.download = `shopee_users_${country}_${activeScope}_${info.lines.length}.txt`;
+  a.download = `shopee_users_${country}_${activeScope}${suffixMcn}_${info.lines.length}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -1899,9 +1948,11 @@ function downloadExportedShopeeUsers() {
 function sendExportedShopeeUsersToCartCheck() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
-  const info = getExportShopeeUsersInfo(country, activeScope, false);
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
+  const info = getExportShopeeUsersInfo(country, activeScope, false, mcnScope);
   if (info.rawShopeeUsers.length === 0) {
     showToast('Chưa có User Shopee nào để đưa sang Check giỏ', 'warning');
     return;
@@ -1928,3 +1979,366 @@ function sendExportedShopeeUsersToCartCheck() {
 }
 
 
+
+// === Đổi Nickname (Name) Shopee bằng Cookie theo quốc gia ===
+let _renamePollTimer = null;
+let _lastRenameStatus = null;
+
+function _escapeHtmlRename(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getSelectedUserIdsForRename() {
+  return Array.from(
+    document.querySelectorAll('#userTableBody tr.user-row:not(.d-none) .user-checkbox:checked')
+  )
+    .map(cb => parseInt(cb.dataset.userId, 10))
+    .filter(id => !isNaN(id));
+}
+
+async function showRenameUsersModal() {
+  const modalEl = document.getElementById('renameUsersModal');
+  if (!modalEl) return;
+  const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+  modal.show();
+
+  const selectedIds = getSelectedUserIdsForRename();
+  const selWrap = document.getElementById('renameSelectedOnlyWrap');
+  const selCount = document.getElementById('renameSelectedCountLabel');
+  const selChk = document.getElementById('renameSelectedOnly');
+  if (selWrap && selCount && selChk) {
+    if (selectedIds.length > 0) {
+      selWrap.classList.remove('d-none');
+      selCount.textContent = selectedIds.length;
+      selChk.checked = true;
+    } else {
+      selWrap.classList.add('d-none');
+      selChk.checked = false;
+    }
+  }
+
+  const container = document.getElementById('renameCountriesContainer');
+  if (container) {
+    container.innerHTML = '<div class="col-12 text-muted small">Đang tải danh sách quốc gia...</div>';
+  }
+
+  try {
+    const res = await fetch('/api/users/rename-nicknames/countries');
+    const data = await res.json();
+    if (!data.success || !Array.isArray(data.countries) || data.countries.length === 0) {
+      if (container) container.innerHTML = '<div class="col-12 text-danger small">Không tải được danh sách quốc gia.</div>';
+      return;
+    }
+    const flags = { vn: '🇻🇳', ph: '🇵🇭', my: '🇲🇾', id: '🇮🇩', th: '🇹🇭', sg: '🇸🇬', tw: '🇹🇼', br: '🇧🇷', mx: '🇲🇽', ar: '🇦🇷' };
+    const activeFilter = (document.getElementById('userCountryFilter')?.value || 'all').toLowerCase();
+    container.innerHTML = data.countries.map(c => {
+      const flag = flags[c.country] || '🌐';
+      const checked = activeFilter !== 'all' ? (c.country === activeFilter) : true;
+      return `
+        <div class="col-md-4 col-sm-6">
+          <label class="d-flex align-items-center justify-content-between border rounded p-2 bg-white w-100" style="cursor:pointer;">
+            <span class="d-flex align-items-center gap-2 mb-0">
+              <input class="form-check-input rename-country-checkbox mt-0" type="checkbox" value="${_escapeHtmlRename(c.country)}" ${checked ? 'checked' : ''}>
+              <span class="fw-semibold">${flag} ${_escapeHtmlRename(c.label)} (${c.country.toUpperCase()})</span>
+            </span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">${c.active}/${c.total}</span>
+          </label>
+        </div>
+      `;
+    }).join('');
+  } catch (_) {
+    if (container) container.innerHTML = '<div class="col-12 text-danger small">Lỗi kết nối server.</div>';
+  }
+
+  // Resume polling if a rename batch is already running
+  try {
+    const st = await fetch('/api/users/rename-nicknames/status').then(r => r.json());
+    if (st.success && (st.running || st.done > 0)) {
+      renderRenameStatus(st);
+      if (st.running) beginRenamePolling();
+    }
+  } catch (_) {}
+}
+
+function toggleAllRenameCountries(checked) {
+  document.querySelectorAll('.rename-country-checkbox').forEach(cb => {
+    cb.checked = !!checked;
+  });
+}
+
+function renderRenameStatus(st) {
+  _lastRenameStatus = st;
+  const wrap = document.getElementById('renameProgressWrap');
+  const label = document.getElementById('renameProgressLabel');
+  const bar = document.getElementById('renameProgressBar');
+  const statOk = document.getElementById('renameStatOk');
+  const statUser = document.getElementById('renameStatUsername');
+  const statAvatar = document.getElementById('renameStatAvatar');
+  const statDead = document.getElementById('renameStatDead');
+  const statErr = document.getElementById('renameStatErr');
+  const tbody = document.getElementById('renameResultsBody');
+  const btnStart = document.getElementById('btnStartRenameUsers');
+  const btnStop = document.getElementById('btnStopRenameUsers');
+  const btnRetry = document.getElementById('btnRetryFailedRenameUsers');
+  const retryCountEl = document.getElementById('retryFailedRenameCount');
+
+  if (wrap) wrap.classList.remove('d-none');
+  const total = st.total || 0;
+  const done = st.done || 0;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+
+  if (bar) {
+    bar.style.width = `${pct}%`;
+    bar.textContent = `${pct}%`;
+    bar.classList.toggle('progress-bar-animated', !!st.running);
+    bar.classList.toggle('progress-bar-striped', !!st.running);
+  }
+  if (label) {
+    label.textContent = st.running
+      ? `Đang cập nhật... (${done}/${total})`
+      : `Hoàn tất (${done}/${total})`;
+  }
+  if (statOk) statOk.textContent = `OK: ${st.okCount ?? st.success ?? 0}`;
+  if (statUser) {
+    const showU = !!st.changeUsername || (st.usernameOk || 0) > 0 || (st.usernameLocked || 0) > 0 || (st.usernameErr || 0) > 0;
+    statUser.classList.toggle('d-none', !showU);
+    const lockPart = st.usernameLocked ? ` / Khóa: ${st.usernameLocked}` : '';
+    const errPart = st.usernameErr ? ` / Lỗi: ${st.usernameErr}` : '';
+    statUser.textContent = `User OK: ${st.usernameOk || 0}${lockPart}${errPart}`;
+  }
+  if (statAvatar) {
+    const showAv = !!st.changeAvatar || (st.avatarOk || 0) > 0 || (st.avatarErr || 0) > 0;
+    statAvatar.classList.toggle('d-none', !showAv);
+    statAvatar.textContent = `Avatar OK: ${st.avatarOk || 0}${st.avatarErr ? ` / Lỗi: ${st.avatarErr}` : ''}`;
+  }
+  if (statDead) statDead.textContent = `Cookie chết: ${st.deadCookie || 0}`;
+  if (statErr) statErr.textContent = `Lỗi: ${st.errors || 0}`;
+
+  if (btnStart) btnStart.disabled = !!st.running;
+  if (btnStop) btnStop.classList.toggle('d-none', !st.running);
+
+  if (btnRetry && retryCountEl) {
+    const retryable = Array.isArray(st.results)
+      ? st.results.filter(
+          r => r.status === 'error' ||
+            (r.status === 'ok' && r.avatarStatus === 'error') ||
+            (r.status === 'ok' && r.usernameStatus === 'error')
+        )
+      : [];
+    const showRetry = !st.running && retryable.length > 0;
+    btnRetry.classList.toggle('d-none', !showRetry);
+    retryCountEl.textContent = retryable.length;
+  }
+
+  if (tbody && Array.isArray(st.results)) {
+    tbody.innerHTML = st.results.slice(0, 200).map(r => {
+      const badge = r.status === 'ok'
+        ? '<span class="badge bg-success">OK</span>'
+        : r.status === 'skipped'
+          ? '<span class="badge bg-secondary">Đã khóa</span>'
+          : r.status === 'dead_cookie'
+            ? '<span class="badge bg-warning text-dark">Cookie chết</span>'
+            : `<span class="badge bg-danger" title="${_escapeHtmlRename(r.message)}">Lỗi</span>`;
+      const changeText = r.newName
+        ? `<span class="text-muted">${_escapeHtmlRename(r.oldName)}</span> → <strong class="text-success">${_escapeHtmlRename(r.newName)}</strong>`
+        : (st.changeNickname === false && (r.status === 'ok' || r.status === 'skipped')
+            ? `<span class="text-muted">${_escapeHtmlRename(r.oldName || '(giữ nguyên)')}</span>`
+            : `<span class="text-muted">${_escapeHtmlRename(r.message)}</span>`);
+
+      let userText = '<span class="text-muted">-</span>';
+      if (r.usernameStatus === 'ok' && r.newShopeeUsername) {
+        userText = `<span class="text-muted font-monospace">${_escapeHtmlRename(r.oldShopeeUsername)}</span> → <strong class="text-primary font-monospace">${_escapeHtmlRename(r.newShopeeUsername)}</strong>`;
+      } else if (r.usernameStatus === 'locked') {
+        userText = `<span class="badge bg-secondary-subtle text-secondary border" title="${_escapeHtmlRename(r.usernameMessage || '')}">${_escapeHtmlRename(r.oldShopeeUsername || '')} (đã khóa)</span>`;
+      } else if (r.usernameStatus === 'error') {
+        userText = `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" title="${_escapeHtmlRename(r.usernameMessage || '')}">Lỗi user</span>`;
+      } else if (r.oldShopeeUsername) {
+        userText = `<span class="text-muted font-monospace">${_escapeHtmlRename(r.oldShopeeUsername)}</span>`;
+      }
+
+      const avatarBadge = r.avatarStatus === 'ok'
+        ? `<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" title="${_escapeHtmlRename(r.avatarHash || '')}">Ảnh OK</span>`
+        : r.avatarStatus === 'error'
+          ? `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" title="${_escapeHtmlRename(r.avatarMessage || '')}">Lỗi ảnh</span>`
+          : '<span class="text-muted">-</span>';
+      return `
+        <tr>
+          <td class="fw-semibold">${_escapeHtmlRename(r.username)}</td>
+          <td>${_escapeHtmlRename(String(r.country || '').toUpperCase())}</td>
+          <td>${changeText}</td>
+          <td>${userText}</td>
+          <td>${avatarBadge}</td>
+          <td>${badge}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+}
+
+function beginRenamePolling() {
+  if (_renamePollTimer) clearInterval(_renamePollTimer);
+  _renamePollTimer = setInterval(async () => {
+    try {
+      const st = await fetch('/api/users/rename-nicknames/status').then(r => r.json());
+      if (!st.success) return;
+      renderRenameStatus(st);
+      if (!st.running) {
+        clearInterval(_renamePollTimer);
+        _renamePollTimer = null;
+        if (st.changeUsername && (st.usernameOk || 0) > 0 && typeof loadUsers === 'function') {
+          loadUsers();
+        }
+        const extra = [];
+        if (st.changeUsername) extra.push(`User OK: ${st.usernameOk || 0}${st.usernameLocked ? ` (khóa: ${st.usernameLocked})` : ''}`);
+        if (st.changeAvatar) extra.push(`Avatar OK: ${st.avatarOk || 0}`);
+        const extraStr = extra.length ? `, ${extra.join(', ')}` : '';
+        showToast(
+          `Hoàn tất (${st.done}/${st.total}): ${st.okCount ?? 0} OK${extraStr}, ${st.deadCookie || 0} cookie chết, ${st.errors || 0} lỗi`,
+          st.errors > 0 || st.deadCookie > 0 || st.avatarErr > 0 || st.usernameErr > 0 ? 'warning' : 'success'
+        );
+      }
+    } catch (_) {}
+  }, 1000);
+}
+
+async function startRenameUsers() {
+  const changeNickname = document.getElementById('renameChangeNickname')?.checked ?? true;
+  const changeUsername = document.getElementById('renameChangeUsername')?.checked ?? false;
+  const changeAvatar = document.getElementById('renameChangeAvatar')?.checked ?? false;
+  if (!changeNickname && !changeUsername && !changeAvatar) {
+    showToast('Vui lòng chọn ít nhất 1 mục: Nickname, Username hoặc Avatar!', 'warning');
+    return;
+  }
+
+  const countries = Array.from(document.querySelectorAll('.rename-country-checkbox:checked')).map(cb => cb.value);
+  if (countries.length === 0) {
+    showToast('Vui lòng chọn ít nhất 1 quốc gia để đổi!', 'warning');
+    return;
+  }
+  const onlyActive = document.getElementById('renameOnlyActive')?.checked ?? true;
+  const useSelectedOnly = document.getElementById('renameSelectedOnly')?.checked ?? false;
+  const userIds = useSelectedOnly ? getSelectedUserIdsForRename() : [];
+
+  if (changeUsername) {
+    const scopeText = userIds.length > 0 ? `${userIds.length} tài khoản đang chọn` : `các tài khoản (${countries.join(', ').toUpperCase()})`;
+    if (!confirm(`⚠️ Shopee CHỈ CHO ĐỔI USERNAME 1 LẦN DUY NHẤT!\n\nXác nhận đổi Username (và tự đồng bộ cột User Shopee) cho ${scopeText}?`)) {
+      return;
+    }
+  }
+
+  const btnStart = document.getElementById('btnStartRenameUsers');
+  if (btnStart) btnStart.disabled = true;
+
+  try {
+    const res = await fetch('/api/users/rename-nicknames/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ countries, onlyActive, userIds, changeNickname, changeUsername, changeAvatar })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      if (btnStart) btnStart.disabled = false;
+      showToast(data.message || 'Không bắt đầu được tác vụ', 'error');
+      return;
+    }
+    showToast(data.message, 'info');
+    renderRenameStatus({
+      running: true,
+      changeNickname,
+      changeUsername,
+      changeAvatar,
+      total: data.total,
+      done: 0,
+      okCount: 0,
+      skipped: 0,
+      usernameOk: 0,
+      usernameLocked: 0,
+      usernameErr: 0,
+      avatarOk: 0,
+      avatarErr: 0,
+      deadCookie: 0,
+      errors: 0,
+      results: []
+    });
+    beginRenamePolling();
+  } catch (_) {
+    if (btnStart) btnStart.disabled = false;
+    showToast('Lỗi kết nối khi bắt đầu cập nhật hồ sơ', 'error');
+  }
+}
+
+async function stopRenameUsers() {
+  try {
+    const res = await fetch('/api/users/rename-nicknames/stop', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message || 'Đã gửi yêu cầu dừng', 'info');
+  } catch (_) {
+    showToast('Lỗi kết nối khi dừng đổi tên', 'error');
+  }
+}
+
+async function retryFailedRenameUsers() {
+  const results = _lastRenameStatus?.results;
+  if (!Array.isArray(results)) return;
+  const retryable = results.filter(
+    r => r.status === 'error' ||
+      (r.status === 'ok' && r.avatarStatus === 'error') ||
+      (r.status === 'ok' && r.usernameStatus === 'error')
+  );
+  if (retryable.length === 0) {
+    showToast('Không có tài khoản lỗi nào cần chạy lại!', 'info');
+    return;
+  }
+  const userIds = retryable.map(r => r.id).filter(Boolean);
+  const onlyAvatarMissing = retryable.every(r => r.status === 'ok' && r.avatarStatus === 'error' && r.usernameStatus !== 'error');
+  const onlyUserMissing = retryable.every(r => r.status === 'ok' && r.usernameStatus === 'error' && r.avatarStatus !== 'error');
+  const changeNickname = (onlyAvatarMissing || onlyUserMissing) ? false : (_lastRenameStatus?.changeNickname !== false);
+  const changeUsername = onlyAvatarMissing ? false : (onlyUserMissing ? true : Boolean(_lastRenameStatus?.changeUsername));
+  const changeAvatar = onlyUserMissing ? false : (onlyAvatarMissing ? true : Boolean(_lastRenameStatus?.changeAvatar));
+
+  const btnStart = document.getElementById('btnStartRenameUsers');
+  const btnRetry = document.getElementById('btnRetryFailedRenameUsers');
+  if (btnStart) btnStart.disabled = true;
+  if (btnRetry) btnRetry.classList.add('d-none');
+
+  try {
+    const res = await fetch('/api/users/rename-nicknames/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ countries: ['all'], onlyActive: false, userIds, changeNickname, changeUsername, changeAvatar })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      if (btnStart) btnStart.disabled = false;
+      showToast(data.message || 'Không chạy lại được các tài khoản lỗi', 'error');
+      return;
+    }
+    showToast(`Chạy lại ${userIds.length} tài khoản lỗi...`, 'info');
+    renderRenameStatus({
+      running: true,
+      changeNickname,
+      changeUsername,
+      changeAvatar,
+      total: data.total,
+      done: 0,
+      okCount: 0,
+      skipped: 0,
+      usernameOk: 0,
+      usernameLocked: 0,
+      usernameErr: 0,
+      avatarOk: 0,
+      avatarErr: 0,
+      deadCookie: 0,
+      errors: 0,
+      results: []
+    });
+    beginRenamePolling();
+  } catch (_) {
+    if (btnStart) btnStart.disabled = false;
+    showToast('Lỗi kết nối khi chạy lại các tài khoản lỗi', 'error');
+  }
+}

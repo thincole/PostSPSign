@@ -230,25 +230,38 @@ class Thread {
 
   static async resetAllToInprogressThreads(staggerSec = 0.2) {
     return new Promise((resolve, reject) => {
-      db.all("SELECT id FROM threads WHERE status != 'inprogress' ORDER BY id ASC", [], (err, rows) => {
-        if (err) return reject(err);
-        if (!rows || rows.length === 0) return resolve();
-        const nowSec = Math.floor(Date.now() / 1000);
-        db.serialize(() => {
-          db.run("BEGIN TRANSACTION");
-          const stmt = db.prepare(
-            "UPDATE threads SET status = 'inprogress', error = NULL, videos_uploaded = 0, next_run_at = ? WHERE id = ?"
-          );
-          rows.forEach((r, idx) => {
-            stmt.run([nowSec + Math.floor(idx * staggerSec), r.id]);
+      db.all(
+        `SELECT t.id
+         FROM threads t
+         INNER JOIN users u ON u.id = t.user_id
+         WHERE u.is_active != 0
+           AND TRIM(COALESCE(u.cookie, '')) != ''
+           AND (
+             t.status = 'stop'
+             OR (t.status = 'inprogress' AND t.error LIKE 'Đã đạt khóa %')
+           )
+         ORDER BY t.id ASC`,
+        [],
+        (err, rows) => {
+          if (err) return reject(err);
+          if (!rows || rows.length === 0) return resolve(0);
+          const nowSec = Math.floor(Date.now() / 1000);
+          db.serialize(() => {
+            db.run("BEGIN TRANSACTION");
+            const stmt = db.prepare(
+              "UPDATE threads SET status = 'inprogress', error = NULL, next_run_at = ? WHERE id = ?"
+            );
+            rows.forEach((r, idx) => {
+              stmt.run([nowSec + Math.floor(idx * staggerSec), r.id]);
+            });
+            stmt.finalize();
+            db.run("COMMIT", (commitErr) => {
+              if (commitErr) return reject(commitErr);
+              resolve(rows.length);
+            });
           });
-          stmt.finalize();
-          db.run("COMMIT", (commitErr) => {
-            if (commitErr) return reject(commitErr);
-            resolve();
-          });
-        });
-      });
+        }
+      );
     });
   }
 

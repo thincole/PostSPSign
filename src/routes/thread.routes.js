@@ -292,8 +292,10 @@ router.post('/cookie-sync', async (req, res) => {
   }
 });
 
-// LỚP 1 + LỚP 3: Khôi phục Cookie cho 1 luồng (Silent Refresh -> APTMBrowser Auto-Browser CDP / Interactive)
+// LỚP 1 + LỚP 3M (Tiger10 Mobile): Khôi phục Cookie cho 1 luồng
 router.post('/:id/recover-cookie', async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverThreadCookie(req.params.id, {
@@ -308,8 +310,10 @@ router.post('/:id/recover-cookie', async (req, res) => {
   }
 });
 
-// LỚP 1 + LỚP 3: Khôi phục Cookie hàng loạt cho các luồng lỗi Cookie (hoặc các luồng đã chọn)
+// LỚP 1 + LỚP 3M (Tiger10 Mobile): Khôi phục Cookie hàng loạt cho các luồng lỗi Cookie (hoặc các luồng đã chọn)
 router.post('/recover-dead-cookies', async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverAllDeadCookies({

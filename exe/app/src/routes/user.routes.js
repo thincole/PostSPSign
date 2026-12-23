@@ -266,33 +266,83 @@ router.delete('/:id', async (req, res) => {
 });
 
 // POST /assign-random-proxy
+// Chỉ chèn proxy cho các tài khoản chưa có proxy; tài khoản đã có proxy thì giữ nguyên bỏ qua.
 router.post('/assign-random-proxy', async (req, res) => {
-  const { userIds } = req.body;
-  if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
-    return res.status(400).json({ success: false, error: 'Không có người dùng nào được chọn' });
-  }
+  const rawIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+  const cleanIds = [...new Set(rawIds.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id) && id > 0))];
   const db = require('../database/connection').getConnection();
-  db.all('SELECT proxy FROM proxies', [], async (err, rows) => {
-    if (err) {
-      console.error(err);
-      return res.status(500).json({ success: false, error: 'Lỗi truy vấn cơ sở dữ liệu' });
+
+  try {
+    let targetRows = [];
+    if (cleanIds.length > 0) {
+      const CHUNK = 400;
+      for (let i = 0; i < cleanIds.length; i += CHUNK) {
+        const batch = cleanIds.slice(i, i + CHUNK);
+        const placeholders = batch.map(() => '?').join(',');
+        const part = await new Promise((resolve, reject) => {
+          db.all(`SELECT id, proxy FROM users WHERE id IN (${placeholders})`, batch, (err, rows) => {
+            if (err) return reject(err);
+            resolve(rows || []);
+          });
+        });
+        targetRows.push(...part);
+      }
+    } else {
+      targetRows = await new Promise((resolve, reject) => {
+        db.all('SELECT id, proxy FROM users', [], (err, rows) => {
+          if (err) return reject(err);
+          resolve(rows || []);
+        });
+      });
     }
-    if (!rows || rows.length === 0) {
+
+    if (targetRows.length === 0) {
+      return res.status(400).json({ success: false, error: 'Không có người dùng nào hợp lệ để chèn proxy' });
+    }
+
+    const needProxyIds = targetRows
+      .filter(r => !(r.proxy && String(r.proxy).trim()))
+      .map(r => r.id);
+    const skippedCount = targetRows.length - needProxyIds.length;
+
+    if (needProxyIds.length === 0) {
+      return res.json({
+        success: true,
+        assigned: 0,
+        skipped: skippedCount,
+        message: `Tất cả ${skippedCount} tài khoản đã có proxy, không có tài khoản nào cần chèn thêm.`
+      });
+    }
+
+    const proxyRows = await new Promise((resolve, reject) => {
+      db.all('SELECT proxy FROM proxies', [], (err, rows) => {
+        if (err) return reject(err);
+        resolve(rows || []);
+      });
+    });
+
+    if (!proxyRows || proxyRows.length === 0) {
       return res.status(400).json({ success: false, error: 'Không có proxy live nào trong database. Vui lòng check proxy trước.' });
     }
-    const aliveProxies = rows.map(r => r.proxy);
-    try {
-      const promises = userIds.map(userId => {
-        const randomProxy = aliveProxies[Math.floor(Math.random() * aliveProxies.length)];
-        return User.updateProxy(userId, randomProxy);
-      });
-      await Promise.all(promises);
-      res.json({ success: true, message: `Đã chèn proxy ngẫu nhiên cho ${userIds.length} người dùng.` });
-    } catch (e) {
-      console.error(e);
-      res.status(500).json({ success: false, error: 'Lỗi khi cập nhật proxy: ' + e.message });
-    }
-  });
+
+    const aliveProxies = proxyRows.map(r => r.proxy);
+    const promises = needProxyIds.map(userId => {
+      const randomProxy = aliveProxies[Math.floor(Math.random() * aliveProxies.length)];
+      return User.updateProxy(userId, randomProxy);
+    });
+    await Promise.all(promises);
+
+    const skipSuffix = skippedCount > 0 ? ` (bỏ qua ${skippedCount} tài khoản đã có proxy)` : '';
+    res.json({
+      success: true,
+      assigned: needProxyIds.length,
+      skipped: skippedCount,
+      message: `Đã chèn proxy cho ${needProxyIds.length} tài khoản chưa có proxy${skipSuffix}.`
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ success: false, error: 'Lỗi khi cập nhật proxy: ' + e.message });
+  }
 });
 
 // POST /login-shopee
@@ -567,8 +617,10 @@ router.post('/activate-batch', async (req, res) => {
   }
 });
 
-// POST /:id/recover-cookie (Lớp 1 + Lớp 3 APTMBrowser / Interactive cho từng tài khoản trong Quản Lý Người Dùng)
+// POST /:id/recover-cookie (Lớp 1 + Lớp 3M Tiger10 Mobile APTMBrowser / Interactive cho từng tài khoản trong Quản Lý Người Dùng)
 router.post('/:id/recover-cookie', async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverUserCookie(req.params.id, {
@@ -583,8 +635,10 @@ router.post('/:id/recover-cookie', async (req, res) => {
   }
 });
 
-// POST /recover-cookies (Lớp 1 + Lớp 3 APTMBrowser hàng loạt trong Quản Lý Người Dùng)
+// POST /recover-cookies (Lớp 1 + Lớp 3M Tiger10 Mobile APTMBrowser hàng loạt trong Quản Lý Người Dùng)
 router.post('/recover-cookies', async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
   try {
     const cookieRecoveryService = require('../services/cookie-recovery.service');
     const result = await cookieRecoveryService.recoverBatchUsersCookies({
@@ -594,6 +648,56 @@ router.post('/recover-cookies', async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error('Recover batch users cookies error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /rename-nicknames/countries
+router.get('/rename-nicknames/countries', async (req, res) => {
+  try {
+    const nicknameRenameService = require('../services/nickname-rename.service');
+    const countries = await nicknameRenameService.getCountryCounts();
+    res.json({ success: true, countries });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /rename-nicknames/start
+router.post('/rename-nicknames/start', async (req, res) => {
+  try {
+    const nicknameRenameService = require('../services/nickname-rename.service');
+    const result = await nicknameRenameService.startBatchRename({
+      countries: req.body?.countries || [],
+      onlyActive: req.body?.onlyActive !== false,
+      userIds: req.body?.userIds || [],
+      changeNickname: req.body?.changeNickname !== false,
+      changeUsername: Boolean(req.body?.changeUsername),
+      changeAvatar: Boolean(req.body?.changeAvatar)
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// GET /rename-nicknames/status
+router.get('/rename-nicknames/status', (req, res) => {
+  try {
+    const nicknameRenameService = require('../services/nickname-rename.service');
+    const st = nicknameRenameService.getRenameStatus();
+    res.json({ ...st, okCount: st.success, success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /rename-nicknames/stop
+router.post('/rename-nicknames/stop', (req, res) => {
+  try {
+    const nicknameRenameService = require('../services/nickname-rename.service');
+    res.json(nicknameRenameService.stopBatchRename());
+  } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });

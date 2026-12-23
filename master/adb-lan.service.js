@@ -584,6 +584,20 @@ class AdbLanService {
     return this.restartShopeeAppForSign(url);
   }
 
+  _buildShopeeLaunchCmd() {
+    // Wake screen, dismiss keyguard, clear blocking Google Sign-In (MinuteMaid) / Chrome CustomTab
+    // if one hijacked Shopee's task, then cold-start HomeActivity_ with NEW_TASK | CLEAR_TASK.
+    return [
+      'input keyevent KEYCODE_WAKEUP >/dev/null 2>&1',
+      'wm dismiss-keyguard >/dev/null 2>&1',
+      'FOC=$(dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp")',
+      'case "$FOC" in *minutemaid*|*MinuteMaid*|*google.android.gms*) am force-stop com.google.android.gms >/dev/null 2>&1;; esac',
+      'case "$FOC" in *chrome*|*CustomTab*) am force-stop com.android.chrome >/dev/null 2>&1;; esac',
+      'am force-stop com.shopee.vn',
+      'am start -S -f 0x10008000 -n com.shopee.vn/com.shopee.app.ui.home.HomeActivity_'
+    ].join('; ');
+  }
+
   async _launchShopeeOnSerial(serial) {
     const ip = this._ipBySerial.get(serial);
     if (!ip) return false;
@@ -597,7 +611,7 @@ class AdbLanService {
     } catch (_) {}
     this._lastLaunchAt.set(serial, Date.now());
     try {
-      await this.runShellOnIp(ip, 'am force-stop com.shopee.vn && am start -n com.shopee.vn/com.shopee.app.ui.home.HomeActivity_', 10000);
+      await this.runShellOnIp(ip, this._buildShopeeLaunchCmd(), 12000);
       this._lastLaunchErrBySerial.delete(serial);
       return true;
     } catch (e) {
@@ -637,8 +651,8 @@ class AdbLanService {
         }
         await this.runShellOnIp(
           ip,
-          'am force-stop com.shopee.vn && am start -n com.shopee.vn/com.shopee.app.ui.home.HomeActivity_',
-          10000
+          this._buildShopeeLaunchCmd(),
+          12000
         );
         this._lastLaunchErrBySerial.delete(serial);
       } catch (e) {

@@ -1,0 +1,64 @@
+<!-- Modal quản lý danh sách tài khoản trực tiếp cho từng dòng Import -->
+<div class="modal fade" id="importAccountsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white py-2">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="bi bi-people-fill me-2"></i>Cấu hình tài khoản cho dòng <span id="importAccModalTitle">VN</span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="importAccModalRowKey">
+                <input type="hidden" id="importAccModalCountry">
+
+                <div class="d-flex flex-wrap gap-3 align-items-center mb-3 p-2 bg-light rounded border">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="importAccModeRadio" id="importAccModeAuto" value="auto" onchange="onImportAccModeChange()">
+                        <label class="form-check-label fw-semibold" for="importAccModeAuto">
+                            Tự động lấy tất cả acc active đúng quốc gia (<span id="importAccModalCountryLabel">VN</span>)
+                        </label>
+                    </div>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="importAccModeRadio" id="importAccModeList" value="list" onchange="onImportAccModeChange()">
+                        <label class="form-check-label fw-semibold" for="importAccModeList">
+                            Danh sách cố định (lưu trực tiếp trong Tool)
+                        </label>
+                    </div>
+                </div>
+
+                <div id="importAccListSection">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <small class="text-muted">Mỗi dòng 1 username (hoặc phân cách bằng dấu phẩy / khoảng trắng):</small>
+                        <div class="d-flex flex-wrap gap-1">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="loadActiveAccountsIntoModal(false)">
+                                <i class="bi bi-download me-1"></i>Nạp tất cả active QG
+                            </button>
+                            <button type="button" class="btn btn-outline-success btn-sm py-0 px-2" onclick="loadActiveAccountsIntoModal(true)" title="Chỉ lấy acc active chưa nằm ở dòng khác cùng quốc gia">
+                                <i class="bi bi-funnel me-1"></i>Nạp acc chưa dùng ở dòng khác
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" onclick="dedupAndValidateAccountsInModal()">
+                                <i class="bi bi-check2-all me-1"></i>Lọc trùng & Kiểm tra
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" onclick="document.getElementById('importAccTextarea').value=''; document.getElementById('importAccValidateResult').innerHTML='';">
+                                <i class="bi bi-x-lg"></i> Xóa hết
+                            </button>
+                        </div>
+                    </div>
+                    <textarea class="form-control font-monospace small" id="importAccTextarea" rows="10" placeholder="Ví dụ:&#10;PH3001&#10;PH3002&#10;PH3008"></textarea>
+                    <div id="importAccValidateResult" class="mt-2 small"></div>
+                </div>
+
+                <div id="importAccAutoHint" class="alert alert-info py-2 small mb-0 d-none">
+                    <i class="bi bi-info-circle me-1"></i>Tool sẽ tự động lấy toàn bộ tài khoản đang kích hoạt (có Cookie) thuộc quốc gia <strong id="importAccAutoCountryHint">VN</strong> mỗi lần bấm Thêm luồng.
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="saveRowAccountsFromModal()">
+                    <i class="bi bi-save me-1"></i>Lưu cấu hình acc
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

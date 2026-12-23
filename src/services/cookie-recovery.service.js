@@ -7,7 +7,14 @@ const { SocksProxyAgent } = require('socks-proxy-agent');
 const db = require('../database/connection').getConnection();
 const { getCountry, buildUrls } = require('../utils/country');
 
-const APTM_BROWSER_DIR = process.env.APTM_BROWSER_DIR || 'E:\\1 - ShardBrowser';
+const APTM_BROWSER_DIR =
+  process.env.APTM_BROWSER_DIR ||
+  (fs.existsSync('E:\\1 -APTMBrowser') ? 'E:\\1 -APTMBrowser' : 'E:\\1 - ShardBrowser');
+const TIGER10_MOBILE_EXT_DIR =
+  process.env.TIGER10_MOBILE_EXT_DIR ||
+  (fs.existsSync('E:\\1 -APTMBrowser\\cookie_shopee_Tiger10')
+    ? 'E:\\1 -APTMBrowser\\cookie_shopee_Tiger10'
+    : 'E:\\cookie_shopee_Tiger10');
 const APTM_BROWSER_API_ENV = (process.env.APTM_BROWSER_API_URL || '').trim().replace(/\/+$/, '');
 const APTM_PORT_CANDIDATES = [40325, 40335, 40336, 40337, 40338, 40339];
 
@@ -132,8 +139,31 @@ function isCookieDeadError(errMsg = '') {
     lower.includes('connection reset') ||
     lower.includes('socket hang up') ||
     lower.includes('timeout') ||
+    lower.includes('http 500') ||
     lower.includes('http 502') ||
-    lower.includes('http 503')
+    lower.includes('http 503') ||
+    lower.includes('http 504') ||
+    lower.includes('http 520') ||
+    lower.includes('http 521') ||
+    lower.includes('http 522') ||
+    lower.includes('http 523') ||
+    lower.includes('http 524') ||
+    lower.includes('http 525') ||
+    lower.includes('http 526') ||
+    lower.includes('http 530') ||
+    lower.includes('error-1033') ||
+    lower.includes('cloudflare') ||
+    lower.includes('argo tunnel') ||
+    lower.includes('phonesign') ||
+    lower.includes('phone sign') ||
+    lower.includes('failed to connect') ||
+    lower.includes('unable to resolve host') ||
+    lower.includes('sockettimeoutexception') ||
+    lower.includes('connectexception') ||
+    lower.includes('broken pipe') ||
+    lower.includes('hàng đợi') ||
+    lower.includes('unable to reach the origin') ||
+    lower.includes('context canceled')
   ) {
     return false;
   }
@@ -142,6 +172,9 @@ function isCookieDeadError(errMsg = '') {
     lower.includes('cookie hết hạn') ||
     lower.includes('cookie không hợp lệ') ||
     lower.includes('getuploadinfo failed: cookie') ||
+    lower.includes('user token invalid') ||
+    lower.includes('10038') ||
+    lower.includes('failed to authenticate') ||
     lower.includes('xác thực thất bại') ||
     lower.includes('authentication failed') ||
     lower.includes('not logged in') ||
@@ -628,6 +661,34 @@ function compactProfileName(str = '') {
 }
 
 /**
+ * Tách tiền tố quốc gia do APTMBrowser ghép khi xuất cookie (VD: MYPH4060 -> PH4060, PHPH621 -> PH621, IDPH101 -> PH101)
+ */
+function stripCountryPrefixCandidates(rawName = '', countryCode = '') {
+  const raw = String(rawName || '').trim();
+  if (!raw) return [];
+  const cc = normalizeProfileName(countryCode);
+  const prefixes = [];
+  if (cc && /^[a-z]{2}$/.test(cc)) prefixes.push(cc);
+  for (const code of ['my', 'ph', 'vn', 'id', 'th', 'sg', 'tw', 'br']) {
+    if (!prefixes.includes(code)) prefixes.push(code);
+  }
+  const results = [];
+  const seen = new Set();
+  for (const p of prefixes) {
+    const m = raw.match(new RegExp(`^${p}[_\\-\\s]*([a-z][a-z0-9_\\-\\s]{2,})$`, 'i'));
+    if (m && m[1]) {
+      const cand = m[1].trim();
+      const key = compactProfileName(cand);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        results.push(cand);
+      }
+    }
+  }
+  return results;
+}
+
+/**
  * Tự động làm giàu (enrich) cookie từ APTMBrowser (CDP của các profile đang mở) nếu extension gửi lên thiếu HttpOnly cookies (SPC_ST, SPC_F, SPC_U)
  */
 async function enrichCookieFromAptmBrowser(partialCookieStr, countryCode = 'vn', hintUsername = '') {
@@ -636,6 +697,7 @@ async function enrichCookieFromAptmBrowser(partialCookieStr, countryCode = 'vn',
   const targetDomain = getShopeeDomainByCountry(countryCode);
   const hintNorm = normalizeProfileName(hintUsername);
   const hintCompact = compactProfileName(hintUsername);
+  const hintStrippedCompacts = stripCountryPrefixCandidates(hintUsername, countryCode).map(compactProfileName);
 
   let matchedProfileId = null;
   let matchedProfileName = '';
@@ -660,7 +722,7 @@ async function enrichCookieFromAptmBrowser(partialCookieStr, countryCode = 'vn',
       const pNorm = pInfo ? normalizeProfileName(pInfo.name) : '';
       const pCompact = pInfo ? compactProfileName(pInfo.name) : '';
       const isMatch =
-        (hintNorm && (pNorm === hintNorm || (hintCompact && pCompact === hintCompact))) ||
+        (hintNorm && (pNorm === hintNorm || (hintCompact && pCompact === hintCompact) || (pCompact && hintStrippedCompacts.includes(pCompact)))) ||
         (ids.csrftoken && candidateMap.get('csrftoken') === ids.csrftoken) ||
         (ids.spc_f && candidateMap.get('SPC_F') === ids.spc_f) ||
         (ids.spc_u && candidateMap.get('SPC_U') === ids.spc_u) ||
@@ -812,13 +874,27 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
     if (matchedThread) matchBy = `SPC_F`;
   }
 
-  // 4. Khớp theo Username / Tên Profile APTMBrowser (VD: PH3009, PH_1230)
+  // 4. Khớp theo Username / Tên Profile APTMBrowser (VD: PH3009, PH_1230, hoặc PH4060 trên shopee.com.my -> MYPH4060)
   if (!matchedThread && effectiveUsername) {
     const effNorm = normalizeProfileName(effectiveUsername);
     const effCompact = compactProfileName(effectiveUsername);
-    matchedThread = threads.find(
-      t => normalizeProfileName(t.username) === effNorm || (effCompact && compactProfileName(t.username) === effCompact)
-    );
+    const prefixedCompact = detectedCountry && effCompact ? `${detectedCountry}${effCompact}` : '';
+    const sameCountryThreads = threads.filter(t => normalizeProfileName(t.country || 'vn') === detectedCountry);
+    matchedThread = sameCountryThreads.find(t => {
+      const tNorm = normalizeProfileName(t.username);
+      const tComp = compactProfileName(t.username);
+      return (
+        tNorm === effNorm ||
+        (effCompact && tComp === effCompact) ||
+        (prefixedCompact && tComp === prefixedCompact) ||
+        (effCompact && stripCountryPrefixCandidates(t.username, t.country).some(c => compactProfileName(c) === effCompact))
+      );
+    });
+    if (!matchedThread) {
+      matchedThread = threads.find(
+        t => normalizeProfileName(t.username) === effNorm || (effCompact && compactProfileName(t.username) === effCompact)
+      );
+    }
     if (matchedThread) matchBy = `Username (${effectiveUsername})`;
   }
 
@@ -880,6 +956,17 @@ async function findAptmProfileForThread(thread, profilesList = null) {
   if (userCompact) {
     const compactMatch = profiles.find(p => compactProfileName(p.name) === userCompact);
     if (compactMatch) return compactMatch;
+  }
+
+  // 2b. Tách tiền tố quốc gia (VD: MYPH4060 -> PH4060, PHPH621 -> PH621, IDPH101 -> PH101)
+  const strippedCandidates = stripCountryPrefixCandidates(rawUser, countryCode);
+  for (const cand of strippedCandidates) {
+    const candNorm = normalizeProfileName(cand);
+    const exactStripped = profiles.find(p => normalizeProfileName(p.name) === candNorm);
+    if (exactStripped) return exactStripped;
+    const candCompact = compactProfileName(cand);
+    const compactStripped = profiles.find(p => compactProfileName(p.name) === candCompact);
+    if (compactStripped) return compactStripped;
   }
 
   // 3. Nếu username dạng số (VD: 101, 2001) -> thử khớp tiền tố quốc gia (VD: PH101, PH_101)
@@ -1259,15 +1346,28 @@ async function harvestCookieFromAptmBrowserAuto({ profile, targetDomain, country
         };
       }
 
+      // Xác minh Cookie vừa đọc thực sự còn sống trên Shopee Video API (tránh báo ✅ ảo trên cookie chết cũ)
+      const verifyLive = await silentRefreshCookie(finalCookie, countryCode, null);
+      if (!verifyLive.success) {
+        return {
+          success: false,
+          threadId: thread ? thread.id : null,
+          userId,
+          username,
+          error: `Cookie trong profile APTMBrowser ${profile.name} cũng đã hết hạn (${verifyLive.reason})`
+        };
+      }
+      const verifiedCookie = verifyLive.cookie || finalCookie;
+
       if (thread && thread.id) {
-        await applyRecoveredCookieToThread(thread, finalCookie, autoStart);
+        await applyRecoveredCookieToThread(thread, verifiedCookie, autoStart);
       } else if (userId) {
         await new Promise((res, rej) =>
-          db.run('UPDATE users SET cookie = ? WHERE id = ?', [finalCookie, userId], err => (err ? rej(err) : res()))
+          db.run('UPDATE users SET cookie = ? WHERE id = ?', [verifiedCookie, userId], err => (err ? rej(err) : res()))
         );
       }
 
-      console.log(`✅ [Lớp 3B - APTMBrowser CDP] Đã khôi phục Cookie (${finalIds.keyCount} keys) từ APTMBrowser ${profile.name} cho ${username}`);
+      console.log(`✅ [Lớp 3B - APTMBrowser CDP] Đã khôi phục Cookie sống (${finalIds.keyCount} keys) từ APTMBrowser ${profile.name} cho ${username}`);
 
       return {
         success: true,
@@ -1279,7 +1379,7 @@ async function harvestCookieFromAptmBrowserAuto({ profile, targetDomain, country
         userId: userId || (thread ? thread.user_id : null),
         username,
         keyCount: finalIds.keyCount,
-        cookie: finalCookie
+        cookie: verifiedCookie
       };
     } catch (err) {
       return {
@@ -1302,7 +1402,247 @@ async function harvestCookieFromAptmBrowserAuto({ profile, targetDomain, country
 }
 
 /**
- * LỚP 3: Khôi phục Cookie cho 1 luồng kết hợp Lớp 1 (Silent HTTP Refresh) + Lớp 3B (APTMBrowser CDP / Interactive)
+ * LỚP 3M (Tiger10 Mobile via APTMBrowser /api/getcookie/start):
+ * Chạy extension E:\1 -APTMBrowser\cookie_shopee_Tiger10 (mode="mobile") trên APTMBrowser:
+ * - Tự xóa cookie cũ, bật UA Android TIGER 10, tự đăng nhập từ Google Sheet/Login Data, tự xác minh Gmail IVS,
+ * - Lấy bộ cookie mobile mới đầy đủ & nạp ngay vào SQLite + tự chạy lại luồng ngay khi từng profile hoàn tất.
+ */
+async function recoverTargetsViaAptmTiger10Mobile(targetEntries = [], options = {}) {
+  const { autoStart = true } = options;
+  if (!Array.isArray(targetEntries) || targetEntries.length === 0) {
+    return { supported: true, results: [] };
+  }
+
+  const apiBase = await resolveAptmApiBase({ autoBoot: true });
+  if (!apiBase) {
+    return {
+      supported: false,
+      error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR}). Hãy mở APTMBrowser.exe rồi thử lại!`,
+      results: targetEntries.map(e => ({
+        success: false,
+        threadId: e.thread ? e.thread.id : null,
+        userId: e.userId || (e.thread ? e.thread.user_id : null),
+        username: e.username,
+        error: `Không kết nối được APTMBrowser (${APTM_BROWSER_DIR})`
+      }))
+    };
+  }
+
+  let getCookieCfg = null;
+  try {
+    const cfgRes = await axios.get(`${apiBase}/api/getcookie/config`, { timeout: 6000 });
+    getCookieCfg = cfgRes.data || null;
+  } catch (_) {
+    return { supported: false, results: [] };
+  }
+
+  if (!getCookieCfg || typeof getCookieCfg !== 'object') {
+    return { supported: false, results: [] };
+  }
+
+  const mobileExtPath =
+    (getCookieCfg.cookieExtMobilePath && fs.existsSync(getCookieCfg.cookieExtMobilePath))
+      ? getCookieCfg.cookieExtMobilePath
+      : (fs.existsSync(TIGER10_MOBILE_EXT_DIR) ? TIGER10_MOBILE_EXT_DIR : '');
+
+  if (!mobileExtPath) {
+    return { supported: false, results: [] };
+  }
+
+  if (getCookieCfg.job && getCookieCfg.job.status === 'running') {
+    const busyMsg = 'APTMBrowser đang chạy một phiên GetCookie khác — chờ hoàn tất hoặc bấm Dừng trên APTMBrowser rồi thử lại!';
+    return {
+      supported: true,
+      error: busyMsg,
+      results: targetEntries.map(e => ({
+        success: false,
+        threadId: e.thread ? e.thread.id : null,
+        userId: e.userId || (e.thread ? e.thread.user_id : null),
+        username: e.username,
+        error: busyMsg
+      }))
+    };
+  }
+
+  const resultsByKey = new Map();
+  const entryKey = (e, idx) => `${e.thread ? 't' + e.thread.id : 'u' + e.userId}_${idx}`;
+
+  // Tải danh sách Profile APTMBrowser 1 lần duy nhất thay vì gọi API lặp lại cho từng acc
+  const allProfiles = await listAptmProfiles({ autoBoot: true });
+
+  // Khớp từng tài khoản với Profile trên APTMBrowser & gom nhóm theo quốc gia (thị trường Shopee)
+  const groupsByCountry = new Map();
+  for (let i = 0; i < targetEntries.length; i++) {
+    const entry = targetEntries[i];
+    const k = entryKey(entry, i);
+    const country = String(entry.country || 'vn').trim().toLowerCase();
+    const profile = await findAptmProfileForThread({
+      username: entry.username,
+      cookie: entry.cookie || '',
+      country
+    }, allProfiles);
+    if (!profile) {
+      resultsByKey.set(k, {
+        success: false,
+        threadId: entry.thread ? entry.thread.id : null,
+        userId: entry.userId || (entry.thread ? entry.thread.user_id : null),
+        username: entry.username,
+        error: `Không tìm thấy Profile APTMBrowser nào khớp với tài khoản "${entry.username}"`
+      });
+      continue;
+    }
+    if (!groupsByCountry.has(country)) groupsByCountry.set(country, []);
+    groupsByCountry.get(country).push({ key: k, entry, profile });
+  }
+
+  const savedCfg = getCookieCfg.config || {};
+  const countryList = Array.isArray(getCookieCfg.countries) ? getCookieCfg.countries : [];
+
+  for (const [country, group] of groupsByCountry.entries()) {
+    const domain = getShopeeDomainByCountry(country);
+    const countryMeta = countryList.find(c => String(c.domain || '').toLowerCase() === domain.toLowerCase());
+    const userCol = (countryMeta && countryMeta.defaultUserCol) || savedCfg.userCol || 'F';
+    const profileIds = [...new Set(group.map(g => String(g.profile.id)))];
+    const entriesByProfId = new Map();
+    for (const g of group) {
+      const pid = String(g.profile.id);
+      if (!entriesByProfId.has(pid)) entriesByProfId.set(pid, []);
+      entriesByProfId.get(pid).push(g);
+    }
+
+    const startPayload = {
+      profileIds,
+      mode: 'mobile',
+      domain,
+      cookieExtMobilePath: mobileExtPath,
+      sheetUrl: savedCfg.sheetUrl || '',
+      userCol,
+      profileCol: savedCfg.profileCol || 'E',
+      emailCol: savedCfg.emailCol || 'H',
+      defaultPass: savedCfg.defaultPass || '',
+      batchSize: Math.max(1, Math.min(12, Number(savedCfg.batchSize || 3))),
+      skipProxy: Boolean(savedCfg.skipProxy),
+      closeAfterDone: true,
+      waitForManualAuthSec: Math.max(30, Math.min(180, Number(savedCfg.waitForManualAuthSec || 90))),
+      skipEmptySheetUser: false
+    };
+
+    console.log(
+      `📱 [Tiger10 Mobile] Khởi chạy GetCookie Mobile (${domain}) cho ${profileIds.length} profile qua APTMBrowser (Ext: ${mobileExtPath})...`
+    );
+
+    try {
+      await axios.post(`${apiBase}/api/getcookie/start`, startPayload, { timeout: 30000 });
+    } catch (startErr) {
+      const msg = startErr.response?.data?.error || startErr.message || 'Không khởi động được GetCookie Mobile trên APTMBrowser';
+      for (const g of group) {
+        resultsByKey.set(g.key, {
+          success: false,
+          threadId: g.entry.thread ? g.entry.thread.id : null,
+          userId: g.entry.userId || (g.entry.thread ? g.entry.thread.user_id : null),
+          username: g.entry.username,
+          error: msg
+        });
+      }
+      continue;
+    }
+
+    const appliedProfIds = new Set();
+    const maxWaitMs = Math.max(180000, profileIds.length * 140000);
+    const deadline = Date.now() + maxWaitMs;
+    let lastStatus = null;
+
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 1500));
+      let st = null;
+      try {
+        const stRes = await axios.get(`${apiBase}/api/getcookie/status`, { timeout: 8000 });
+        st = stRes.data;
+      } catch (_) {
+        continue;
+      }
+      if (!st) continue;
+      lastStatus = st;
+
+      const items = Array.isArray(st.items) ? st.items : [];
+      for (const it of items) {
+        const pid = String(it.id || '');
+        if (!pid || appliedProfIds.has(pid)) continue;
+        if (it.status !== 'done' || !it.cookie) continue;
+        appliedProfIds.add(pid);
+
+        const mapped = entriesByProfId.get(pid) || [];
+        const finalCookie = serializeCookieMap(parseCookieToMap(it.cookie), country);
+        const shopeeName = String(it.username || '').trim();
+
+        for (const g of mapped) {
+          const { entry, profile } = g;
+          try {
+            if (entry.thread && entry.thread.id) {
+              await applyRecoveredCookieToThread(entry.thread, finalCookie, autoStart);
+            } else if (entry.userId) {
+              await new Promise((res, rej) =>
+                db.run('UPDATE users SET cookie = ? WHERE id = ?', [finalCookie, entry.userId], err => (err ? rej(err) : res()))
+              );
+            }
+            const uid = entry.userId || (entry.thread ? entry.thread.user_id : null);
+            if (uid && shopeeName) {
+              await new Promise((res) =>
+                db.run('UPDATE users SET shopee_username = ? WHERE id = ?', [shopeeName, uid], () => res())
+              );
+            }
+            console.log(`✅ [Tiger10 Mobile] ${entry.username} (${shopeeName || profile.name}) -> Đã nạp cookie mobile mới${entry.thread ? ' & tự chạy lại' : ''}!`);
+            resultsByKey.set(g.key, {
+              success: true,
+              layer: '3M-Tiger10',
+              method: `APTMBrowser Tiger10 Mobile (${profile.name})`,
+              profileId: profile.id,
+              profileName: profile.name,
+              threadId: entry.thread ? entry.thread.id : null,
+              userId: uid,
+              username: entry.username,
+              shopee_username: shopeeName,
+              cookie: finalCookie
+            });
+          } catch (saveErr) {
+            resultsByKey.set(g.key, {
+              success: false,
+              threadId: entry.thread ? entry.thread.id : null,
+              userId: entry.userId || (entry.thread ? entry.thread.user_id : null),
+              username: entry.username,
+              error: `Lưu cookie lỗi: ${saveErr.message}`
+            });
+          }
+        }
+      }
+
+      if (st.status !== 'running') break;
+    }
+
+    // Ghi nhận các profile lỗi / bị bỏ qua / quá giờ chưa xong
+    const finalItems = Array.isArray(lastStatus?.items) ? lastStatus.items : [];
+    const itemById = new Map(finalItems.map(it => [String(it.id || ''), it]));
+    for (const g of group) {
+      if (resultsByKey.has(g.key)) continue;
+      const it = itemById.get(String(g.profile.id));
+      const errMsg = (it && it.message) ? String(it.message).replace(/^❌\s*/, '') : 'Quá thời gian hoặc không lấy được cookie mobile';
+      console.log(`❌ [Tiger10 Mobile] ${g.entry.username} (${g.profile.name}): ${errMsg}`);
+      resultsByKey.set(g.key, {
+        success: false,
+        threadId: g.entry.thread ? g.entry.thread.id : null,
+        userId: g.entry.userId || (g.entry.thread ? g.entry.thread.user_id : null),
+        username: g.entry.username,
+        error: errMsg
+      });
+    }
+  }
+
+  const orderedResults = targetEntries.map((e, i) => resultsByKey.get(entryKey(e, i))).filter(Boolean);
+  return { supported: true, results: orderedResults };
+}
+
+/**
+ * LỚP 3: Khôi phục Cookie cho 1 luồng kết hợp Lớp 1 (Silent HTTP Refresh) + Lớp 3M (APTMBrowser Tiger10 Mobile) / Interactive
  */
 async function recoverThreadCookie(threadId, options = {}) {
   const forceBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
@@ -1371,7 +1711,16 @@ async function recoverThreadCookie(threadId, options = {}) {
     }
   }
 
-  // BƯỚC 2 (Lớp 3): Tìm Profile trong APTMBrowser
+  // BƯỚC 2 (Lớp 3M): Ưu tiên chạy Extension cookie_shopee_Tiger10 (Mobile) qua APTMBrowser /api/getcookie/start
+  const mobRes = await recoverTargetsViaAptmTiger10Mobile(
+    [{ thread, userId: thread.user_id, username: thread.username, country: thread.country || 'vn', cookie: thread.cookie || '' }],
+    { autoStart }
+  );
+  if (mobRes.supported && mobRes.results.length > 0) {
+    return mobRes.results[0];
+  }
+
+  // Fallback nếu APTMBrowser không có /api/getcookie
   const apiBase = await resolveAptmApiBase({ autoBoot: true });
   if (!apiBase) {
     return {
@@ -1392,7 +1741,6 @@ async function recoverThreadCookie(threadId, options = {}) {
     };
   }
 
-  // BƯỚC 3 (Lớp 3B): Mở Profile APTMBrowser qua Local API -> Lấy Cookie qua CDP -> Đóng Profile
   return harvestCookieFromAptmBrowserAuto({
     profile,
     targetDomain,
@@ -1406,6 +1754,7 @@ async function recoverThreadCookie(threadId, options = {}) {
 
 /**
  * Khôi phục hàng loạt cho tất cả các luồng đang bị lỗi Cookie (hoặc danh sách threadIds được chọn)
+ * Luồng tối ưu: Lớp 1 Silent Refresh song song -> Gom toàn bộ acc chết chạy 1 batch Tiger10 Mobile trên APTMBrowser!
  */
 async function recoverAllDeadCookies(options = {}) {
   const { threadIds = [] } = options;
@@ -1432,14 +1781,57 @@ async function recoverAllDeadCookies(options = {}) {
   }
 
   const results = [];
-  let recovered = 0;
-  let failed = 0;
+  const needMobile = [];
 
-  for (const t of targets) {
-    const res = await recoverThreadCookie(t.id, { forceAptmBrowser, autoStart: true });
-    results.push(res);
-    if (res.success) recovered++;
-    else failed++;
+  // Bước 1: Kiểm tra nhanh Lớp 1 (Silent Refresh) để tránh mở browser cho acc cookie vẫn sống
+  if (!forceAptmBrowser) {
+    for (const t of targets) {
+      if (t.cookie) {
+        const proxyObj = t.proxy_host && t.proxy_port
+          ? { host: t.proxy_host, port: t.proxy_port, scheme: 'http', auth: t.proxy_username ? { username: t.proxy_username, password: t.proxy_password || '' } : null }
+          : null;
+        const l1 = await silentRefreshCookie(t.cookie, t.country, proxyObj);
+        if (l1.success) {
+          await applyRecoveredCookieToThread(t, l1.cookie, true);
+          console.log(`⚡ [Lớp 1 - Silent Refresh] Khôi phục Cookie thành công cho luồng #${t.id} (${t.username})`);
+          results.push({ success: true, layer: 1, method: 'Lớp 1 (Silent HTTP Refresh)', threadId: t.id, userId: t.user_id, username: t.username, cookie: l1.cookie });
+          continue;
+        }
+      }
+      needMobile.push({ thread: t, userId: t.user_id, username: t.username, country: t.country || 'vn', cookie: t.cookie || '' });
+    }
+  } else {
+    for (const t of targets) {
+      needMobile.push({ thread: t, userId: t.user_id, username: t.username, country: t.country || 'vn', cookie: t.cookie || '' });
+    }
+  }
+
+  // Bước 2: Chạy batch Tiger10 Mobile (E:\1 -APTMBrowser\cookie_shopee_Tiger10) cho toàn bộ acc cần đăng nhập lại
+  let batchFatalError = '';
+  if (needMobile.length > 0) {
+    const mobBatch = await recoverTargetsViaAptmTiger10Mobile(needMobile, { autoStart: true });
+    if (mobBatch.supported) {
+      if (mobBatch.error) batchFatalError = mobBatch.error;
+      results.push(...mobBatch.results);
+    } else {
+      for (const item of needMobile) {
+        results.push(await recoverThreadCookie(item.thread.id, { forceAptmBrowser: true, autoStart: true }));
+      }
+    }
+  }
+
+  const recovered = results.filter(r => r && r.success).length;
+  const failed = results.length - recovered;
+
+  if (batchFatalError && recovered === 0) {
+    return {
+      success: false,
+      total: targets.length,
+      recovered,
+      failed,
+      results,
+      error: batchFatalError
+    };
   }
 
   return {
@@ -1448,7 +1840,7 @@ async function recoverAllDeadCookies(options = {}) {
     recovered,
     failed,
     results,
-    message: `Đã khôi phục thành công ${recovered}/${targets.length} luồng${failed > 0 ? ` (${failed} luồng cần kiểm tra lại)` : ''}!`
+    message: `Đã khôi phục (Tiger10 Mobile) thành công ${recovered}/${targets.length} luồng${failed > 0 ? ` (${failed} luồng lỗi)` : ''}${batchFatalError ? ` — ${batchFatalError}` : ''}!`
   };
 }
 
@@ -1543,7 +1935,16 @@ async function recoverUserCookie(userId, options = {}) {
     }
   }
 
-  // Lớp 3: Tìm Profile trong APTMBrowser
+  // Lớp 3M: Ưu tiên chạy Extension cookie_shopee_Tiger10 (Mobile) qua APTMBrowser
+  const mobSingle = await recoverTargetsViaAptmTiger10Mobile(
+    [{ thread: null, userId: user.id, username: user.username, country: userCountry, cookie: user.cookie || '' }],
+    { autoStart }
+  );
+  if (mobSingle.supported && mobSingle.results.length > 0) {
+    return mobSingle.results[0];
+  }
+
+  // Fallback Lớp 3B nếu APTMBrowser không có /api/getcookie
   const apiBase = await resolveAptmApiBase({ autoBoot: true });
   if (!apiBase) {
     return {
@@ -1582,10 +1983,14 @@ async function recoverUserCookie(userId, options = {}) {
 
 /**
  * Khôi phục Cookie hàng loạt cho danh sách người dùng ở tab Quản Lý Người Dùng
+ * (Tích hợp Extension E:\1 -APTMBrowser\cookie_shopee_Tiger10 chế độ Mobile + tự đồng bộ luồng)
  */
 async function recoverBatchUsersCookies(options = {}) {
   const { userIds = [] } = options;
   const forceAptmBrowser = Boolean(options.forceAptmBrowser || options.forceGemLogin);
+
+  const allThreads = await getAllThreadsWithUsers();
+  const threadByUserId = new Map(allThreads.map(t => [Number(t.user_id), t]));
 
   const allUsers = await new Promise((resolve, reject) => {
     db.all(
@@ -1621,14 +2026,58 @@ async function recoverBatchUsersCookies(options = {}) {
   }
 
   const results = [];
-  let recovered = 0;
-  let failed = 0;
+  const needMobile = [];
 
   for (const u of targets) {
-    const res = await recoverUserCookie(u.id, { forceAptmBrowser, autoStart: true });
-    results.push(res);
-    if (res.success) recovered++;
-    else failed++;
+    const th = threadByUserId.get(Number(u.id)) || null;
+    const uCountry = String((th && th.country) || u.country || 'vn').toLowerCase();
+    if (!forceAptmBrowser && u.cookie) {
+      let proxyObj = null;
+      if (th && th.proxy_host && th.proxy_port) {
+        proxyObj = { host: th.proxy_host, port: th.proxy_port, scheme: 'http', auth: th.proxy_username ? { username: th.proxy_username, password: th.proxy_password || '' } : null };
+      } else if (u.proxy) {
+        const parts = String(u.proxy).replace(/^https?:\/\//i, '').split(':');
+        if (parts.length >= 2) proxyObj = { host: parts[0], port: parseInt(parts[1], 10), scheme: 'http', auth: parts.length >= 4 ? { username: parts[2], password: parts[3] } : null };
+      }
+      const l1 = await silentRefreshCookie(u.cookie, uCountry, proxyObj);
+      if (l1.success) {
+        if (th && th.id) {
+          await applyRecoveredCookieToThread(th, l1.cookie, true);
+        } else {
+          await new Promise((res, rej) => db.run('UPDATE users SET cookie = ? WHERE id = ?', [l1.cookie, u.id], err => (err ? rej(err) : res())));
+        }
+        results.push({ success: true, layer: 1, method: 'Lớp 1 (Silent HTTP Refresh)', threadId: th ? th.id : null, userId: u.id, username: u.username, cookie: l1.cookie });
+        continue;
+      }
+    }
+    needMobile.push({ thread: th, userId: u.id, username: u.username, country: uCountry, cookie: u.cookie || '' });
+  }
+
+  let batchFatalError = '';
+  if (needMobile.length > 0) {
+    const mobBatch = await recoverTargetsViaAptmTiger10Mobile(needMobile, { autoStart: true });
+    if (mobBatch.supported) {
+      if (mobBatch.error) batchFatalError = mobBatch.error;
+      results.push(...mobBatch.results);
+    } else {
+      for (const item of needMobile) {
+        results.push(await recoverUserCookie(item.userId, { forceAptmBrowser: true, autoStart: true }));
+      }
+    }
+  }
+
+  const recovered = results.filter(r => r && r.success).length;
+  const failed = results.length - recovered;
+
+  if (batchFatalError && recovered === 0) {
+    return {
+      success: false,
+      total: targets.length,
+      recovered,
+      failed,
+      results,
+      error: batchFatalError
+    };
   }
 
   return {
@@ -1637,7 +2086,7 @@ async function recoverBatchUsersCookies(options = {}) {
     recovered,
     failed,
     results,
-    message: `Đã lấy lại Cookie thành công cho ${recovered}/${targets.length} tài khoản${failed > 0 ? ` (${failed} tài khoản lỗi)` : ''}!`
+    message: `Đã lấy lại Cookie (Tiger10 Mobile) thành công ${recovered}/${targets.length} tài khoản${failed > 0 ? ` (${failed} tài khoản lỗi)` : ''}${batchFatalError ? ` — ${batchFatalError}` : ''}!`
   };
 }
 
@@ -1668,9 +2117,9 @@ function ensureAptmBrowserExtensionSynced() {
     const srcExtDir = path.resolve(__dirname, '../../cookie_shopee');
     if (!fs.existsSync(srcExtDir)) return false;
 
+    // Không ghi đè E:\1 -APTMBrowser\cookie_shopee_Tiger10 (bản v3.2 chính của APTMBrowser)
     const targetDirs = [
-      path.join(APTM_BROWSER_DIR, 'cookie_shopee_Tiger10'),
-      'E:\\cookie_shopee_Tiger10'
+      'E:\\1 - ShardBrowser\\cookie_shopee_Tiger10'
     ];
 
     let syncedAny = false;
@@ -1693,6 +2142,7 @@ ensureAptmBrowserExtensionSynced();
 module.exports = {
   TIGER10_SPECS,
   APTM_BROWSER_DIR,
+  TIGER10_MOBILE_EXT_DIR,
   parseCookieToMap,
   serializeCookieMap,
   extractCookieIdentifiers,
@@ -1703,6 +2153,7 @@ module.exports = {
   getRunningAptmSessions,
   findAptmProfileForThread,
   syncCookieFromExtension,
+  recoverTargetsViaAptmTiger10Mobile,
   recoverThreadCookie,
   recoverAllDeadCookies,
   recoverUserCookie,

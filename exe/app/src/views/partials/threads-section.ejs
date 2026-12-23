@@ -32,8 +32,18 @@
     <div class="card-header border-0 bg-transparent p-3 pb-2 d-flex justify-content-between align-items-center" 
          data-bs-toggle="collapse" data-bs-target="#quickImportCollapse" role="button" aria-expanded="true" aria-controls="quickImportCollapse"
          onclick="toggleQuickImportCollapseIcon(this)">
-        <h5 class="card-title fs-6 fw-bold mb-0 text-secondary d-flex align-items-center">
-            <i class="bi bi-cloud-arrow-up-fill me-2 text-primary"></i>Nhập Excel & Tạo Luồng Nhanh Theo Quốc Gia
+        <h5 class="card-title fs-6 fw-bold mb-0 text-secondary d-flex align-items-center gap-2 flex-wrap">
+            <span><i class="bi bi-cloud-arrow-up-fill me-2 text-primary"></i>Nhập Video & Tạo Luồng Nhanh Theo Quốc Gia</span>
+            <div class="btn-group btn-group-sm ms-2" role="group" aria-label="Chế độ nạp" onclick="event.stopPropagation();">
+                <input type="radio" class="btn-check" name="quickImportMode" id="modeSmartDb" value="smart_db" checked onchange="setQuickImportMode('smart_db', true)">
+                <label class="btn btn-outline-primary py-0 px-2 fw-semibold" for="modeSmartDb" title="Tự đọc ItemID từ folder, lấy >= N link từ DB, dùng hashtag cố định & acc lưu trực tiếp trong Tool">
+                    <i class="bi bi-cpu me-1"></i>Tự động (DB)
+                </label>
+                <input type="radio" class="btn-check" name="quickImportMode" id="modeSheetLegacy" value="sheet" onchange="setQuickImportMode('sheet', true)">
+                <label class="btn btn-outline-secondary py-0 px-2 fw-semibold" for="modeSheetLegacy" title="Chế độ cũ đọc Google Sheet 4 cột">
+                    <i class="bi bi-file-earmark-spreadsheet me-1"></i>Sheet cũ (4 cột)
+                </label>
+            </div>
         </h5>
         <div class="d-flex align-items-center gap-1 text-primary small fw-semibold" style="cursor: pointer;">
             <span id="quickImportCollapseText">Thu gọn</span>
@@ -47,11 +57,13 @@
         <div class="row g-2 mb-2 align-items-center fw-bold text-muted small d-none d-md-flex">
             <div class="col-md-1">Quốc gia</div>
             <div class="col-md-3">Folder chứa Video</div>
-            <div class="col-md-2">Link Google Sheet</div>
-            <div class="col-md-1">Tên Sheet</div>
-            <div class="col-md-1">Video/Acc</div>
+            <div class="col-md-2 sheet-only d-none">Link Google Sheet</div>
+            <div class="col-md-1 sheet-only d-none">Tên Sheet</div>
+            <div class="col-md-2 smart-only">Hashtag cố định</div>
+            <div class="col-md-2 smart-only" title="Link tối thiểu (1–6) | Số video nạp/lần | Khóa tối đa/ngày (0 = không khóa)">Link≥ / Vid / Khóa ngày</div>
+            <div class="col-md-1 sheet-only d-none">Video/Acc</div>
             <div class="col-md-1 text-center">AIGC</div>
-            <div class="col-md-3">Thao tác</div>
+            <div class="col-md-3">Tài khoản & Thao tác</div>
         </div>
         
         <!-- Vietnam Row -->
@@ -68,22 +80,30 @@
                 </div>
                 <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Nhập Link Google Sheet...">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-1 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-name-input" value="VN" placeholder="Sheet">
             </div>
-            <div class="col-md-1">
-                <input type="number" class="form-control form-control-sm max-videos-input" min="1" value="80" placeholder="KGH">
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định VN...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="80" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
             </div>
             <div class="col-md-1 text-center">
                 <div class="form-check form-switch d-flex justify-content-center mb-0">
                     <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
                 </div>
             </div>
-            <div class="col-md-3">
-                <button class="btn btn-success btn-sm w-100 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('vn', this)">
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-primary btn-sm smart-only text-nowrap btn-row-accounts" type="button" onclick="openRowAccountsModal('vn', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-success btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('vn', this)">
                     <i class="bi bi-play-fill"></i> Thêm VN
                 </button>
             </div>
@@ -103,22 +123,30 @@
                 </div>
                 <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Nhập Link Google Sheet...">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-1 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-name-input" value="PH" placeholder="Sheet">
             </div>
-            <div class="col-md-1">
-                <input type="number" class="form-control form-control-sm max-videos-input" min="1" value="50" placeholder="KGH">
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định PH...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="50" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
             </div>
             <div class="col-md-1 text-center">
                 <div class="form-check form-switch d-flex justify-content-center mb-0">
                     <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
                 </div>
             </div>
-            <div class="col-md-3">
-                <button class="btn btn-success btn-sm w-100 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('ph', this)">
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-primary btn-sm smart-only text-nowrap btn-row-accounts" type="button" onclick="openRowAccountsModal('ph', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-success btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('ph', this)">
                     <i class="bi bi-play-fill"></i> Thêm PH
                 </button>
             </div>
@@ -138,22 +166,30 @@
                 </div>
                 <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Nhập Link Google Sheet...">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-1 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-name-input" value="ID" placeholder="Sheet">
             </div>
-            <div class="col-md-1">
-                <input type="number" class="form-control form-control-sm max-videos-input" min="1" value="50" placeholder="KGH">
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định ID...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="50" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
             </div>
             <div class="col-md-1 text-center">
                 <div class="form-check form-switch d-flex justify-content-center mb-0">
                     <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
                 </div>
             </div>
-            <div class="col-md-3">
-                <button class="btn btn-success btn-sm w-100 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('id', this)">
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-primary btn-sm smart-only text-nowrap btn-row-accounts" type="button" onclick="openRowAccountsModal('id', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-success btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('id', this)">
                     <i class="bi bi-play-fill"></i> Thêm ID
                 </button>
             </div>
@@ -173,22 +209,30 @@
                 </div>
                 <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Link Google Sheet QG khác...">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-1 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-name-input" placeholder="Sheet">
             </div>
-            <div class="col-md-1">
-                <input type="number" class="form-control form-control-sm max-videos-input" min="1" value="50" placeholder="KGH">
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="50" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
             </div>
             <div class="col-md-1 text-center">
                 <div class="form-check form-switch d-flex justify-content-center mb-0">
                     <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
                 </div>
             </div>
-            <div class="col-md-3">
-                <button class="btn btn-warning btn-sm w-100 fw-bold btn-single-import" type="button" onclick="startSingleCountryImportCustom(this)">
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-warning btn-sm smart-only text-nowrap btn-row-accounts text-dark" type="button" onclick="openRowAccountsModal('custom', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-warning btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImportCustom(this)">
                     <i class="bi bi-play-fill"></i> Thêm Khác
                 </button>
             </div>
@@ -208,22 +252,30 @@
                 </div>
                 <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Link Google Sheet QG khác 2...">
             </div>
-            <div class="col-md-1">
+            <div class="col-md-1 sheet-only d-none">
                 <input type="text" class="form-control form-control-sm sheet-name-input" placeholder="Sheet">
             </div>
-            <div class="col-md-1">
-                <input type="number" class="form-control form-control-sm max-videos-input" min="1" value="50" placeholder="KGH">
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="50" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
             </div>
             <div class="col-md-1 text-center">
                 <div class="form-check form-switch d-flex justify-content-center mb-0">
                     <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
                 </div>
             </div>
-            <div class="col-md-3">
-                <button class="btn btn-warning btn-sm w-100 fw-bold btn-single-import" type="button" onclick="startSingleCountryImportCustom(this)">
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-warning btn-sm smart-only text-nowrap btn-row-accounts text-dark" type="button" onclick="openRowAccountsModal('custom2', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-warning btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImportCustom(this)">
                     <i class="bi bi-play-fill"></i> Thêm Khác 2
                 </button>
             </div>

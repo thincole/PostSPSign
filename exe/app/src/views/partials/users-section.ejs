@@ -8,7 +8,8 @@
                 class="bi bi-file-earmark-arrow-up me-1"></i>Nhập TXT</button>
         <button class="btn btn-success btn-sm" onclick="showBulkThreadModal()"><i class="bi bi-layers me-1"></i>Tạo
             Luồng Hàng Loạt</button>
-        <button class="btn btn-warning btn-sm text-white" onclick="assignRandomProxies()"><i
+        <button class="btn btn-warning btn-sm text-white" onclick="assignRandomProxies()"
+            title="Chèn proxy ngẫu nhiên cho các tài khoản chưa có proxy (tài khoản đã có proxy sẽ được bỏ qua)"><i
                 class="bi bi-shuffle me-1"></i>Chèn Proxy</button>
         <button class="btn btn-dark btn-sm fw-semibold" onclick="recoverUsersCookiesFromAptmBrowser(this)"
             title="Tự động làm mới hoặc mở APTMBrowser lấy lại Cookie cho các tài khoản đang chọn (hoặc các tài khoản lỗi Cookie)"><i
@@ -17,7 +18,7 @@
             title="Kiểm tra ngày hết hạn MCN cho các tài khoản đang chọn (hoặc tất cả đang hiển thị)"><i
                 class="bi bi-calendar-check me-1"></i>Kiểm Tra MCN</button>
         <button class="btn btn-outline-primary btn-sm fw-semibold" id="btnExportUsernames" onclick="showExportUsernamesModal()"
-            title="Xuất danh sách Username (mỗi dòng 1 username) theo quốc gia và trạng thái kích hoạt"><i
+            title="Xuất danh sách Username (mỗi dòng 1 username) theo quốc gia, trạng thái kích hoạt và MCN"><i
                 class="bi bi-file-earmark-text me-1"></i>Xuất UserName</button>
         <button class="btn btn-outline-warning text-dark btn-sm fw-semibold" id="btnCheckInactiveCart" onclick="openCheckInactiveCartModal()"
             title="Kiểm tra trạng thái chức năng video gắn link (giỏ hàng) của các tài khoản đang không kích hoạt xem Shopee đã mở lại chưa"><i
@@ -28,6 +29,9 @@
         <button class="btn btn-outline-info text-dark btn-sm fw-semibold" id="btnExportShopeeUsers" onclick="showExportShopeeUsersModal()"
             title="Xuất danh sách User Shopee (username tài khoản Shopee) theo quốc gia, hỗ trợ lấy tự động các TK còn thiếu"><i
                 class="bi bi-person-lines-fill me-1"></i>Xuất User</button>
+        <button class="btn btn-outline-success btn-sm fw-semibold" id="btnRenameUsers" onclick="showRenameUsersModal()"
+            title="Đổi Nickname (tên bản địa), Username Shopee và/hoặc Avatar ngẫu nhiên bằng Cookie theo từng quốc gia"><i
+                class="bi bi-pencil-square me-1"></i>Đổi tên / Avatar</button>
     </div>
     <div class="col-auto ms-auto d-flex gap-2 flex-wrap">
         <button class="btn btn-outline-danger btn-sm" onclick="deleteSelectedUsers()"><i

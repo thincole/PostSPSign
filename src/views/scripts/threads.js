@@ -1492,6 +1492,200 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+let _importMode = 'smart_db';
+let _importAccountConfigs = {};
+
+function getRowEffectiveCountry(row) {
+  let c = row?.getAttribute('data-country') || '';
+  if (c.startsWith('custom')) {
+    c = row.querySelector('.custom-country-code-input')?.value?.trim()?.toLowerCase() || '';
+  }
+  return c.toLowerCase();
+}
+
+function updateRowAccountBadge(rowKey) {
+  const row = document.querySelector(`.country-import-row[data-country="${rowKey}"]`);
+  if (!row) return;
+  const label = row.querySelector('.acc-count-label');
+  if (!label) return;
+  const cfg = _importAccountConfigs[rowKey] || { accountMode: 'auto', accountList: [] };
+  if (cfg.accountMode === 'list' && Array.isArray(cfg.accountList) && cfg.accountList.length > 0) {
+    label.textContent = `${cfg.accountList.length}`;
+  } else {
+    label.textContent = 'Auto';
+  }
+}
+
+function setQuickImportMode(mode, persist = true) {
+  _importMode = mode === 'sheet' ? 'sheet' : 'smart_db';
+  const smartRadio = document.getElementById('modeSmartDb');
+  const sheetRadio = document.getElementById('modeSheetLegacy');
+  if (smartRadio) smartRadio.checked = _importMode === 'smart_db';
+  if (sheetRadio) sheetRadio.checked = _importMode === 'sheet';
+
+  document.querySelectorAll('#quickImportCollapse .smart-only').forEach(el => {
+    el.classList.toggle('d-none', _importMode !== 'smart_db');
+  });
+  document.querySelectorAll('#quickImportCollapse .sheet-only').forEach(el => {
+    el.classList.toggle('d-none', _importMode !== 'sheet');
+  });
+  document.querySelectorAll('#quickImportCollapse .quota-col').forEach(el => {
+    el.classList.toggle('col-md-2', _importMode === 'smart_db');
+    el.classList.toggle('col-md-1', _importMode === 'sheet');
+  });
+
+  if (persist) saveCurrentImportConfig();
+}
+
+function styleDailyLimitInput(inputEl) {
+  if (!inputEl) return;
+  const val = parseInt(inputEl.value, 10) || 0;
+  inputEl.classList.toggle('border-warning', val > 0);
+  inputEl.classList.toggle('fw-bold', val > 0);
+  inputEl.style.backgroundColor = val > 0 ? '#fff8e1' : '';
+}
+
+function parseRawAccountsText(text) {
+  const tokens = String(text || '').split(/[\r\n,;|\t ]+/);
+  const out = [];
+  const seen = new Set();
+  for (const t of tokens) {
+    const clean = t.trim();
+    if (!clean) continue;
+    const k = clean.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(clean);
+  }
+  return out;
+}
+
+function onImportAccModeChange() {
+  const isList = document.getElementById('importAccModeList')?.checked;
+  const listSec = document.getElementById('importAccListSection');
+  const autoHint = document.getElementById('importAccAutoHint');
+  if (listSec) listSec.classList.toggle('d-none', !isList);
+  if (autoHint) autoHint.classList.toggle('d-none', !!isList);
+}
+
+function openRowAccountsModal(rowKey, btn) {
+  const row = btn ? btn.closest('.country-import-row') : document.querySelector(`.country-import-row[data-country="${rowKey}"]`);
+  const country = getRowEffectiveCountry(row) || rowKey;
+  const sheetName = row?.querySelector('.sheet-name-input')?.value?.trim() || '';
+  const displayTitle = sheetName ? `${sheetName} (${country.toUpperCase()})` : country.toUpperCase();
+
+  document.getElementById('importAccModalRowKey').value = rowKey;
+  document.getElementById('importAccModalCountry').value = country;
+  document.getElementById('importAccModalTitle').textContent = displayTitle;
+  document.getElementById('importAccModalCountryLabel').textContent = country.toUpperCase();
+  document.getElementById('importAccAutoCountryHint').textContent = country.toUpperCase();
+
+  const cfg = _importAccountConfigs[rowKey] || { accountMode: 'auto', accountList: [] };
+  const isList = cfg.accountMode === 'list';
+  document.getElementById('importAccModeList').checked = isList;
+  document.getElementById('importAccModeAuto').checked = !isList;
+  document.getElementById('importAccTextarea').value = (cfg.accountList || []).join('\n');
+  document.getElementById('importAccValidateResult').innerHTML = '';
+  onImportAccModeChange();
+
+  const modal = new bootstrap.Modal(document.getElementById('importAccountsModal'));
+  modal.show();
+}
+
+async function loadActiveAccountsIntoModal(excludeOtherRows) {
+  const rowKey = document.getElementById('importAccModalRowKey').value;
+  const country = document.getElementById('importAccModalCountry').value;
+  const exclude = [];
+  if (excludeOtherRows) {
+    Object.entries(_importAccountConfigs).forEach(([k, cfg]) => {
+      if (k !== rowKey && cfg?.accountMode === 'list' && Array.isArray(cfg.accountList)) {
+        exclude.push(...cfg.accountList);
+      }
+    });
+  }
+  const resultEl = document.getElementById('importAccValidateResult');
+  if (resultEl) resultEl.innerHTML = '<span class="text-muted">Đang tải danh sách acc active...</span>';
+  try {
+    const res = await fetch('/api/videos/active-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ country, exclude })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      if (resultEl) resultEl.innerHTML = `<span class="text-danger">${data.error || 'Lỗi tải acc'}</span>`;
+      return;
+    }
+    document.getElementById('importAccModeList').checked = true;
+    onImportAccModeChange();
+    document.getElementById('importAccTextarea').value = (data.accounts || []).join('\n');
+    if (resultEl) {
+      resultEl.innerHTML = `<span class="badge bg-success">Đã nạp ${data.count} acc ${country.toUpperCase()} active</span>` + (excludeOtherRows ? ` <span class="text-muted">(đã trừ ${exclude.length} acc đang nằm ở dòng khác)</span>` : '');
+    }
+  } catch (e) {
+    if (resultEl) resultEl.innerHTML = '<span class="text-danger">Lỗi kết nối server</span>';
+  }
+}
+
+async function dedupAndValidateAccountsInModal() {
+  const textarea = document.getElementById('importAccTextarea');
+  const resultEl = document.getElementById('importAccValidateResult');
+  const country = document.getElementById('importAccModalCountry').value;
+  const parsed = parseRawAccountsText(textarea.value);
+  textarea.value = parsed.join('\n');
+
+  if (parsed.length === 0) {
+    resultEl.innerHTML = '<span class="text-warning">Danh sách đang trống.</span>';
+    return;
+  }
+  resultEl.innerHTML = '<span class="text-muted">Đang kiểm tra trạng thái active/cookie...</span>';
+  try {
+    const res = await fetch('/api/videos/validate-accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accounts: parsed, country })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      resultEl.innerHTML = `<span class="text-danger">${data.error || 'Lỗi kiểm tra'}</span>`;
+      return;
+    }
+    // Keep only active accounts in textarea
+    textarea.value = (data.activeList || []).join('\n');
+    let html = `<span class="badge bg-success me-1">Active: ${data.activeCount}</span>`;
+    if (data.inactiveCount > 0) {
+      html += `<span class="badge bg-warning text-dark me-1">Tắt/Thiếu cookie (đã lọc): ${data.inactiveCount}</span>`;
+      html += `<div class="text-muted mt-1">Acc tắt: ${data.inactiveList.slice(0, 15).join(', ')}${data.inactiveCount > 15 ? '...' : ''}</div>`;
+    }
+    if (data.missingCount > 0) {
+      html += `<span class="badge bg-danger me-1">Không tồn tại (đã lọc): ${data.missingCount}</span>`;
+      html += `<div class="text-muted mt-1">Không tìm thấy: ${data.missingList.slice(0, 15).join(', ')}${data.missingCount > 15 ? '...' : ''}</div>`;
+    }
+    resultEl.innerHTML = html;
+  } catch (e) {
+    resultEl.innerHTML = '<span class="text-danger">Lỗi kết nối server</span>';
+  }
+}
+
+function saveRowAccountsFromModal() {
+  const rowKey = document.getElementById('importAccModalRowKey').value;
+  if (!rowKey) return;
+  const isList = document.getElementById('importAccModeList')?.checked;
+  const accountList = parseRawAccountsText(document.getElementById('importAccTextarea')?.value || '');
+
+  _importAccountConfigs[rowKey] = {
+    accountMode: isList ? 'list' : 'auto',
+    accountList: isList ? accountList : accountList
+  };
+  updateRowAccountBadge(rowKey);
+  saveCurrentImportConfig();
+
+  const modalEl = document.getElementById('importAccountsModal');
+  const modal = bootstrap.Modal.getInstance(modalEl);
+  if (modal) modal.hide();
+  showToast(`Đã lưu ${isList ? accountList.length + ' acc cố định' : 'chế độ Tự động'} cho dòng ${rowKey.toUpperCase()}`, 'success');
+}
+
 async function startCountryImport() {
   const btn = document.getElementById('btnCountryImport');
   const delayMin = document.getElementById('countryImportDelayMin')?.value || '186';
@@ -1504,36 +1698,42 @@ async function startCountryImport() {
   const rows = document.querySelectorAll('.country-import-row');
   
   rows.forEach(row => {
-    let country = row.getAttribute('data-country');
-    if (country && country.startsWith('custom')) {
-      const customInput = row.querySelector('.custom-country-code-input');
-      country = customInput?.value?.trim()?.toLowerCase() || '';
-    }
+    const rowKey = row.getAttribute('data-country');
+    const country = getRowEffectiveCountry(row);
     const videoFolder = row.querySelector('.video-folder-input')?.value?.trim();
     const driveLink = row.querySelector('.sheet-link-input')?.value?.trim();
     const maxVideosPerAccount = row.querySelector('.max-videos-input')?.value?.trim() || '0';
     const sheetName = row.querySelector('.sheet-name-input')?.value?.trim() || '';
+    const hashtag = row.querySelector('.hashtag-input')?.value?.trim() || '';
+    const minLinks = row.querySelector('.min-links-input')?.value?.trim() || '2';
+    const dailyLimit = row.querySelector('.daily-limit-input')?.value?.trim() || '0';
     const isAigc = row.querySelector('.aigc-switch') ? row.querySelector('.aigc-switch').checked : true;
-    
-    if (videoFolder && driveLink && country) {
+    const accCfg = _importAccountConfigs[rowKey] || { accountMode: 'auto', accountList: [] };
+
+    if (_importMode === 'smart_db') {
+      if (videoFolder && country) {
+        activeImports.push({
+          rowKey, country, videoFolder, maxVideosPerAccount, hashtag, minLinks, dailyLimit, isAigc,
+          accountMode: accCfg.accountMode || 'auto',
+          accountList: accCfg.accountList || []
+        });
+      }
+    } else if (videoFolder && driveLink && country) {
       activeImports.push({
-        country,
-        videoFolder,
-        driveLink,
-        maxVideosPerAccount,
-        sheetName,
-        isAigc,
-        rowElement: row
+        rowKey, country, videoFolder, driveLink, maxVideosPerAccount, sheetName, isAigc, rowElement: row
       });
     }
   });
 
   if (activeImports.length === 0) {
-    showToast('Vui lòng nhập đầy đủ Folder chứa Video và Link Google Sheet cho ít nhất 1 quốc gia!', 'warning');
+    showToast(_importMode === 'smart_db'
+      ? 'Vui lòng nhập Folder chứa Video cho ít nhất 1 quốc gia!'
+      : 'Vui lòng nhập đầy đủ Folder chứa Video và Link Google Sheet cho ít nhất 1 quốc gia!', 'warning');
     return;
   }
 
-  // Save delete-on-success config
+  // Save current config + delete-on-success config
+  saveCurrentImportConfig();
   try {
     await fetch('/api/config/delete-video-on-success', {
       method: 'POST',
@@ -1544,34 +1744,47 @@ async function startCountryImport() {
     console.error('Lỗi khi lưu cấu hình xóa video:', e);
   }
 
-  // Set loading state
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xử lý...';
   }
 
   const results = [];
-  
-  // Run imports concurrently
   await Promise.all(activeImports.map(async (imp) => {
-    const formData = new FormData();
-    formData.append('videoFolder', imp.videoFolder);
-    formData.append('driveLink', imp.driveLink);
-    formData.append('delayMin', delayMin);
-    formData.append('delayMax', delayMax);
-    formData.append('country', imp.country);
-    formData.append('autoStart', autoStart);
-    formData.append('maxVideosPerAccount', imp.maxVideosPerAccount);
-    formData.append('isAigc', imp.isAigc);
-    if (imp.sheetName) {
-      formData.append('sheetName', imp.sheetName);
-    }
-
     try {
-      const response = await fetch('/api/videos/import-excel', {
-        method: 'POST',
-        body: formData
-      });
+      let response;
+      if (_importMode === 'smart_db') {
+        response = await fetch('/api/videos/import-smart', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rowKey: imp.rowKey,
+            videoFolder: imp.videoFolder,
+            delayMin,
+            delayMax,
+            country: imp.country,
+            autoStart: autoStart !== 'false',
+            maxVideosPerAccount: imp.maxVideosPerAccount,
+            minLinks: imp.minLinks,
+            dailyLimit: imp.dailyLimit,
+            hashtag: imp.hashtag,
+            accountMode: imp.accountMode,
+            accountList: imp.accountList
+          })
+        });
+      } else {
+        const formData = new FormData();
+        formData.append('videoFolder', imp.videoFolder);
+        formData.append('driveLink', imp.driveLink);
+        formData.append('delayMin', delayMin);
+        formData.append('delayMax', delayMax);
+        formData.append('country', imp.country);
+        formData.append('autoStart', autoStart);
+        formData.append('maxVideosPerAccount', imp.maxVideosPerAccount);
+        formData.append('isAigc', imp.isAigc);
+        if (imp.sheetName) formData.append('sheetName', imp.sheetName);
+        response = await fetch('/api/videos/import-excel', { method: 'POST', body: formData });
+      }
       const data = await response.json();
       results.push({
         country: imp.country,
@@ -1592,34 +1805,28 @@ async function startCountryImport() {
     }
   }));
 
-  // Process results
-  let successCount = 0;
   let summaryText = [];
   let errorText = [];
 
   results.forEach(res => {
     const countryName = res.country.toUpperCase();
     if (res.success) {
-      successCount++;
-      summaryText.push(`[${countryName}] ${res.imported} tasks (${res.threadsCreated} luồng mới, ${res.threadsExisted} luồng cũ)`);
+      summaryText.push(res.message ? `[${countryName}] ${res.message}` : `[${countryName}] ${res.imported} tasks (${res.threadsCreated} luồng mới, ${res.threadsExisted} luồng cũ)`);
     } else {
       errorText.push(`[${countryName}] Thất bại: ${res.message}`);
     }
   });
 
-  // Re-enable button
   if (btn) {
     btn.disabled = false;
     btn.innerHTML = '<i class="bi bi-plus-circle-fill me-1"></i>Thêm luồng chạy';
   }
 
-  // Show summary notifications
   if (summaryText.length > 0) {
-    showToast('Import thành công: ' + summaryText.join(', '), 'success');
+    showToast('Import thành công: ' + summaryText.join(' | '), 'success');
     updateTaskStats();
     loadThreads();
   }
-  
   if (errorText.length > 0) {
     showToast('Có lỗi xảy ra: ' + errorText.join('; '), 'error');
   }
@@ -1637,6 +1844,7 @@ function saveCurrentImportConfig() {
     customCountryCode,
     countries: {},
     general: {
+      importMode: _importMode,
       delayMin,
       delayMax,
       autoStart,
@@ -1646,20 +1854,28 @@ function saveCurrentImportConfig() {
 
   const rows = document.querySelectorAll('.country-import-row');
   rows.forEach(row => {
-    const country = row.getAttribute('data-country');
+    const rowKey = row.getAttribute('data-country');
     const videoFolder = row.querySelector('.video-folder-input')?.value || '';
     const driveLink = row.querySelector('.sheet-link-input')?.value || '';
     const sheetName = row.querySelector('.sheet-name-input')?.value || '';
+    const hashtag = row.querySelector('.hashtag-input')?.value || '';
+    const minLinks = row.querySelector('.min-links-input')?.value || '2';
+    const dailyLimit = row.querySelector('.daily-limit-input')?.value || '0';
     const maxVideosPerAccount = row.querySelector('.max-videos-input')?.value || '';
     const isAigc = row.querySelector('.aigc-switch') ? row.querySelector('.aigc-switch').checked : true;
     const customCodeInput = row.querySelector('.custom-country-code-input');
+    const accCfg = _importAccountConfigs[rowKey];
 
-    config.countries[country] = {
+    config.countries[rowKey] = {
       videoFolder,
       driveLink,
       sheetName,
+      hashtag,
+      minLinks,
+      dailyLimit,
       maxVideosPerAccount,
       isAigc,
+      ...(accCfg ? { accountMode: accCfg.accountMode || 'auto', accountList: accCfg.accountList || [] } : {}),
       ...(customCodeInput ? { customCode: customCodeInput.value.trim() } : {})
     };
   });
@@ -1673,11 +1889,10 @@ function saveCurrentImportConfig() {
 
 let _isImportConfigLoaded = false;
 function loadImportConfig(force = false) {
-  // If already loaded and not forced, skip to avoid resetting user's active typing
   if (_isImportConfigLoaded && !force) return;
 
   const activeEl = document.activeElement;
-  if (activeEl && (activeEl.matches('.video-folder-input, .sheet-link-input, .sheet-name-input, .max-videos-input, .custom-country-code-input'))) {
+  if (activeEl && (activeEl.matches('.video-folder-input, .sheet-link-input, .sheet-name-input, .hashtag-input, .min-links-input, .daily-limit-input, .max-videos-input, .custom-country-code-input'))) {
     return;
   }
 
@@ -1687,46 +1902,61 @@ function loadImportConfig(force = false) {
       if (data.success && data.config) {
         _isImportConfigLoaded = true;
         const cfg = data.config;
-        
-        // Populate general config
+
         if (cfg.general) {
           const delayMin = document.getElementById('countryImportDelayMin');
           const delayMax = document.getElementById('countryImportDelayMax');
           const autoStart = document.getElementById('countryImportAutoStart');
           const deleteOnSuccess = document.getElementById('countryImportDeleteOnSuccess');
-          
+
           if (delayMin && cfg.general.delayMin !== undefined && document.activeElement !== delayMin) delayMin.value = cfg.general.delayMin;
           if (delayMax && cfg.general.delayMax !== undefined && document.activeElement !== delayMax) delayMax.value = cfg.general.delayMax;
           if (autoStart && cfg.general.autoStart !== undefined) autoStart.checked = !!cfg.general.autoStart;
           if (deleteOnSuccess && cfg.general.deleteOnSuccess !== undefined) deleteOnSuccess.checked = !!cfg.general.deleteOnSuccess;
+          setQuickImportMode(cfg.general.importMode || 'smart_db', false);
+        } else {
+          setQuickImportMode('smart_db', false);
         }
 
-        // Populate custom country code (legacy key for first custom row)
         if (cfg.customCountryCode !== undefined) {
           const customInput = document.querySelector('.country-import-row[data-country="custom"] .custom-country-code-input');
           if (customInput && document.activeElement !== customInput) customInput.value = cfg.customCountryCode;
         }
 
-        // Populate countries config
         if (cfg.countries) {
           const rows = document.querySelectorAll('.country-import-row');
           rows.forEach(row => {
-            const country = row.getAttribute('data-country');
-            const countryCfg = cfg.countries[country];
+            const rowKey = row.getAttribute('data-country');
+            const countryCfg = cfg.countries[rowKey];
             if (countryCfg) {
               const folderInput = row.querySelector('.video-folder-input');
               const linkInput = row.querySelector('.sheet-link-input');
               const sheetNameInput = row.querySelector('.sheet-name-input');
+              const hashtagInput = row.querySelector('.hashtag-input');
+              const minLinksInput = row.querySelector('.min-links-input');
+              const dailyLimitInput = row.querySelector('.daily-limit-input');
               const maxInput = row.querySelector('.max-videos-input');
               const aigcSwitch = row.querySelector('.aigc-switch');
               const customCodeInput = row.querySelector('.custom-country-code-input');
-              
+
               if (customCodeInput && countryCfg.customCode !== undefined && document.activeElement !== customCodeInput) customCodeInput.value = countryCfg.customCode;
               if (folderInput && countryCfg.videoFolder !== undefined && document.activeElement !== folderInput) folderInput.value = countryCfg.videoFolder;
               if (linkInput && countryCfg.driveLink !== undefined && document.activeElement !== linkInput) linkInput.value = countryCfg.driveLink;
               if (sheetNameInput && countryCfg.sheetName !== undefined && document.activeElement !== sheetNameInput) sheetNameInput.value = countryCfg.sheetName;
+              if (hashtagInput && countryCfg.hashtag !== undefined && document.activeElement !== hashtagInput) hashtagInput.value = countryCfg.hashtag;
+              if (minLinksInput && countryCfg.minLinks !== undefined && document.activeElement !== minLinksInput) minLinksInput.value = countryCfg.minLinks;
+              if (dailyLimitInput && document.activeElement !== dailyLimitInput) {
+                dailyLimitInput.value = countryCfg.dailyLimit !== undefined ? countryCfg.dailyLimit : '0';
+                styleDailyLimitInput(dailyLimitInput);
+              }
               if (maxInput && countryCfg.maxVideosPerAccount !== undefined && document.activeElement !== maxInput) maxInput.value = countryCfg.maxVideosPerAccount;
               if (aigcSwitch && countryCfg.isAigc !== undefined) aigcSwitch.checked = !!countryCfg.isAigc;
+
+              _importAccountConfigs[rowKey] = {
+                accountMode: countryCfg.accountMode === 'list' ? 'list' : 'auto',
+                accountList: Array.isArray(countryCfg.accountList) ? countryCfg.accountList : []
+              };
+              updateRowAccountBadge(rowKey);
             }
           });
         }
@@ -1740,14 +1970,20 @@ let _autoSaveTimer = null;
 function initAutoSaveImportConfig() {
   const container = document.getElementById('threads-content') || document;
   container.addEventListener('input', (e) => {
-    if (e.target.matches('.video-folder-input, .sheet-link-input, .sheet-name-input, .max-videos-input, .custom-country-code-input, #countryImportDelayMin, #countryImportDelayMax')) {
+    if (e.target.matches('.daily-limit-input')) {
+      styleDailyLimitInput(e.target);
+    }
+    if (e.target.matches('.video-folder-input, .sheet-link-input, .sheet-name-input, .hashtag-input, .min-links-input, .daily-limit-input, .max-videos-input, .custom-country-code-input, #countryImportDelayMin, #countryImportDelayMax')) {
       clearTimeout(_autoSaveTimer);
       _autoSaveTimer = setTimeout(saveCurrentImportConfig, 1500);
     }
   });
 
   container.addEventListener('change', (e) => {
-    if (e.target.matches('.aigc-switch, #countryImportAutoStart, #countryImportDeleteOnSuccess, .video-folder-input, .sheet-link-input, .sheet-name-input, .max-videos-input, .custom-country-code-input')) {
+    if (e.target.matches('.daily-limit-input')) {
+      styleDailyLimitInput(e.target);
+    }
+    if (e.target.matches('.aigc-switch, #countryImportAutoStart, #countryImportDeleteOnSuccess, .video-folder-input, .sheet-link-input, .sheet-name-input, .hashtag-input, .min-links-input, .daily-limit-input, .max-videos-input, .custom-country-code-input')) {
       saveCurrentImportConfig();
     }
   });
@@ -1765,13 +2001,23 @@ document.addEventListener('DOMContentLoaded', () => {
 async function startSingleCountryImport(country, btn) {
   const row = btn.closest('.country-import-row');
   if (!row) return;
+  const rowKey = row.getAttribute('data-country');
 
   const videoFolder = row.querySelector('.video-folder-input')?.value?.trim();
   const driveLink = row.querySelector('.sheet-link-input')?.value?.trim();
   const sheetName = row.querySelector('.sheet-name-input')?.value?.trim() || '';
+  const hashtag = row.querySelector('.hashtag-input')?.value?.trim() || '';
+  const minLinks = row.querySelector('.min-links-input')?.value?.trim() || '2';
+  const dailyLimit = row.querySelector('.daily-limit-input')?.value?.trim() || '0';
   const maxVideosPerAccount = row.querySelector('.max-videos-input')?.value?.trim() || '0';
+  const accCfg = _importAccountConfigs[rowKey] || { accountMode: 'auto', accountList: [] };
 
-  if (!videoFolder || !driveLink) {
+  if (_importMode === 'smart_db') {
+    if (!videoFolder) {
+      showToast('Vui lòng nhập Folder chứa Video cho quốc gia này!', 'warning');
+      return;
+    }
+  } else if (!videoFolder || !driveLink) {
     showToast('Vui lòng nhập đầy đủ Folder chứa Video và Link Google Sheet cho quốc gia này!', 'warning');
     return;
   }
@@ -1781,10 +2027,8 @@ async function startSingleCountryImport(country, btn) {
   const autoStart = document.getElementById('countryImportAutoStart')?.checked ? 'true' : 'false';
   const deleteOnSuccess = document.getElementById('countryImportDeleteOnSuccess')?.checked || false;
 
-  // Save current configurations first
   saveCurrentImportConfig();
 
-  // Save delete-on-success config
   try {
     await fetch('/api/config/delete-video-on-success', {
       method: 'POST',
@@ -1795,7 +2039,6 @@ async function startSingleCountryImport(country, btn) {
     console.error('Lỗi khi lưu cấu hình xóa video:', e);
   }
 
-  // Set loading state
   btn.disabled = true;
   const originalText = btn.innerHTML;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang xử lý...';
@@ -1803,28 +2046,46 @@ async function startSingleCountryImport(country, btn) {
   const aigcSwitch = row.querySelector('.aigc-switch');
   const isAigc = aigcSwitch ? aigcSwitch.checked : true;
 
-  const formData = new FormData();
-  formData.append('videoFolder', videoFolder);
-  formData.append('driveLink', driveLink);
-  formData.append('delayMin', delayMin);
-  formData.append('delayMax', delayMax);
-  formData.append('country', country);
-  formData.append('autoStart', autoStart);
-  formData.append('maxVideosPerAccount', maxVideosPerAccount);
-  formData.append('isAigc', isAigc);
-  if (sheetName) {
-    formData.append('sheetName', sheetName);
-  }
-
   try {
-    const response = await fetch('/api/videos/import-excel', {
-      method: 'POST',
-      body: formData
-    });
+    let response;
+    if (_importMode === 'smart_db') {
+      response = await fetch('/api/videos/import-smart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rowKey,
+          videoFolder,
+          delayMin,
+          delayMax,
+          country,
+          autoStart: autoStart !== 'false',
+          maxVideosPerAccount,
+          minLinks,
+          dailyLimit,
+          hashtag,
+          accountMode: accCfg.accountMode || 'auto',
+          accountList: accCfg.accountList || []
+        })
+      });
+    } else {
+      const formData = new FormData();
+      formData.append('videoFolder', videoFolder);
+      formData.append('driveLink', driveLink);
+      formData.append('delayMin', delayMin);
+      formData.append('delayMax', delayMax);
+      formData.append('country', country);
+      formData.append('autoStart', autoStart);
+      formData.append('maxVideosPerAccount', maxVideosPerAccount);
+      formData.append('isAigc', isAigc);
+      if (sheetName) formData.append('sheetName', sheetName);
+      response = await fetch('/api/videos/import-excel', { method: 'POST', body: formData });
+    }
     const data = await response.json();
     if (data.success) {
-      showToast(`[${country.toUpperCase()}] Import thành công ${data.imported} tasks (${data.threadsCreated} luồng mới, ${data.threadsExisted} luồng cũ)`, 'success');
-      
+      const msg = data.message
+        ? `[${country.toUpperCase()}] ${data.message}`
+        : `[${country.toUpperCase()}] Import thành công ${data.imported} tasks (${data.threadsCreated} luồng mới, ${data.threadsExisted} luồng cũ)`;
+      showToast(msg, 'success');
       updateTaskStats();
       loadThreads();
     } else {

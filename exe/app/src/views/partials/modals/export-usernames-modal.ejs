@@ -37,6 +37,20 @@
                     </div>
                 </div>
 
+                <div class="mb-3">
+                    <label class="form-label fw-semibold d-block">Trạng thái MCN</label>
+                    <div class="d-flex gap-3 flex-wrap">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="exportUsernameMcn" id="exportMcnAll" value="all" checked onchange="updateExportUsernamesPreview()">
+                            <label class="form-check-label" for="exportMcnAll">Tất cả</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="exportUsernameMcn" id="exportMcnNone" value="none" onchange="updateExportUsernamesPreview()">
+                            <label class="form-check-label" for="exportMcnNone">Chỉ tài khoản chưa vào MCN</label>
+                        </div>
+                    </div>
+                </div>
+
                 <div class="mb-1 d-flex justify-content-between align-items-center">
                     <label class="form-label fw-semibold mb-0" for="exportUsernamePreview">Xem trước (mỗi username 1 dòng)</label>
                     <span class="badge bg-primary" id="exportUsernameCountBadge">0 tài khoản</span>

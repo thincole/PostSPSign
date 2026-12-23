@@ -171,8 +171,13 @@ if (_isLocalSign) {
     _inAppHttpStatus = _inAppPostRes.data?.http_status || _inAppPostRes.status;
     _inAppShopeeData = _inAppPostRes.data?.data;
     const _isRetryableQueue503 = _inAppHttpStatus === 503 && (_inAppPostRes.data?.retryable_queue_wait === true || /hàng đợi|quá tải/i.test(String(_inAppPostRes.data?.error || _inAppPostRes.data?.msg || '')));
+    const _isRetryableTunnel5xx = [502, 520, 521, 522, 523, 525, 526, 530].includes(_inAppHttpStatus);
     if (_isRetryableQueue503 && _qHop < _maxQueueHops - 1) {
       await sleep(350 + Math.floor(Math.random() * 400));
+      continue;
+    }
+    if (_isRetryableTunnel5xx && _qHop < 2) {
+      await sleep(4000 + Math.floor(Math.random() * 2000));
       continue;
     }
     break;
@@ -187,7 +192,7 @@ if (_isLocalSign) {
   }
   _signEndpoint = _effectiveOrigin + '/api/sign';
 }
-const _0x4c8a8=await axios[_0x1b4fa9(0x269)](_signEndpoint,_signData,{'headers':{'X-API-Key':_0x3cc0ea[_0x1b4fa9(0x246)]},'timeout':0x4e20,...(_abortSignal?{'signal':_abortSignal}:{}),...(_isLocalSign?require('./adb.service').getAxiosGatewayAgents(_signEndpoint):createAgents(_0x2c258d))});if(_0x4c8a8[_0x1b4fa9(0x2f8)]?.[_0x1b4fa9(0x213)]===0x0){_0x8c4f08=_0x4c8a8[_0x1b4fa9(0x2f8)][_0x1b4fa9(0x2f8)];break;}else throw new Error(_0x1b4fa9(0x288)+_0x4c8a8[_0x1b4fa9(0x2f8)]?.['msg']);}catch(_0x4876ee){const _em48=String(_0x4876ee?.message||'');if((_abortSignal&&_abortSignal.aborted)||_0x4876ee?.code==='ERR_CANCELED'||_0x4876ee?.code==='ECONNABORTED'||_em48.includes('418')||_em48.includes('HTTP 503')||_em48.includes('HTTP 524')||_em48.includes('HTTP 504')||_em48.includes('HTTP 502')||_em48.includes('hàng đợi')||_em48.includes('PhoneSign Gateway')||_em48.includes('timeout of 265000ms')||_em48.includes('8300050')||_em48.includes('ERROR_PERMS')||_em48.includes('98000074')||_em48.includes('400002'))throw _0x4876ee;if(_0x4876ee['response']?.['status']===0x192)throw new Error(_0x1b4fa9(0x2b7));if(_0x4876ee['response']?.['status']===0x1ad){const _0x4c124b=_0x4876ee[_0x1b4fa9(0x22f)]['data']?.[_0x1b4fa9(0x2dd)]||0x5;if(_0x5e18c2<_0x1a1706-0x1){await sleep(_0x4c124b*0x3e8);continue;}throw new Error(_0x1b4fa9(0x242)+_0x4c124b+'s');}if(_0x5e18c2===_0x1a1706-0x1)throw new Error(_0x1b4fa9(0x24e)+_0x1a1706+'\x20lần:\x20'+_0x4876ee[_0x1b4fa9(0x318)]);await sleep(0x5dc);}}}let _szToken = '';
+const _0x4c8a8=await axios[_0x1b4fa9(0x269)](_signEndpoint,_signData,{'headers':{'X-API-Key':_0x3cc0ea[_0x1b4fa9(0x246)]},'timeout':0x4e20,...(_abortSignal?{'signal':_abortSignal}:{}),...(_isLocalSign?require('./adb.service').getAxiosGatewayAgents(_signEndpoint):createAgents(_0x2c258d))});if(_0x4c8a8[_0x1b4fa9(0x2f8)]?.[_0x1b4fa9(0x213)]===0x0){_0x8c4f08=_0x4c8a8[_0x1b4fa9(0x2f8)][_0x1b4fa9(0x2f8)];break;}else throw new Error(_0x1b4fa9(0x288)+_0x4c8a8[_0x1b4fa9(0x2f8)]?.['msg']);}catch(_0x4876ee){const _em48=String(_0x4876ee?.message||'');if((_abortSignal&&_abortSignal.aborted)||_0x4876ee?.code==='ERR_CANCELED'||_0x4876ee?.code==='ECONNABORTED'||_em48.includes('418')||_em48.includes('HTTP 503')||_em48.includes('HTTP 524')||_em48.includes('HTTP 504')||_em48.includes('HTTP 502')||_em48.includes('HTTP 530')||_em48.includes('error-1033')||_em48.toLowerCase().includes('cloudflare')||_em48.includes('HTTP 520')||_em48.includes('HTTP 521')||_em48.includes('HTTP 522')||_em48.includes('HTTP 523')||_em48.includes('HTTP 525')||_em48.includes('HTTP 526')||_em48.includes('context canceled')||_em48.includes('hàng đợi')||_em48.includes('PhoneSign Gateway')||_em48.includes('Phone Sign In-App')||_em48.toLowerCase().includes('failed to connect')||_em48.includes('timeout of 265000ms')||_em48.includes('8300050')||_em48.includes('ERROR_PERMS')||_em48.includes('98000074')||_em48.includes('400002'))throw _0x4876ee;if(_0x4876ee['response']?.['status']===0x192)throw new Error(_0x1b4fa9(0x2b7));if(_0x4876ee['response']?.['status']===0x1ad){const _0x4c124b=_0x4876ee[_0x1b4fa9(0x22f)]['data']?.[_0x1b4fa9(0x2dd)]||0x5;if(_0x5e18c2<_0x1a1706-0x1){await sleep(_0x4c124b*0x3e8);continue;}throw new Error(_0x1b4fa9(0x242)+_0x4c124b+'s');}if(_0x5e18c2===_0x1a1706-0x1)throw new Error(_0x1b4fa9(0x24e)+_0x1a1706+'\x20lần:\x20'+_0x4876ee[_0x1b4fa9(0x318)]);await sleep(0x5dc);}}}let _szToken = '';
 if (_0x8c4f08) {
   if (typeof _0x8c4f08['af-ac-enc-sz-token'] === 'string' && _0x8c4f08['af-ac-enc-sz-token'].length > 20) {
     _szToken = _0x8c4f08['af-ac-enc-sz-token'];

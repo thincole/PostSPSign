@@ -8,6 +8,18 @@ const Config = require('../models/config.model');
 const adbService = require('../services/adb.service');
 const cookieRecoveryService = require('../services/cookie-recovery.service');
 const videoCartCheckService = require('../services/video-cart-check.service');
+const importService = require('../services/import.service');
+
+function getTodayCompletedCount(userId, country) {
+  const dayStartStr = importService.getMarketDayStartStr(country);
+  return new Promise((resolve) => {
+    db.get(
+      "SELECT COUNT(*) AS cnt FROM video_tasks WHERE user_id = ? AND status = 'completed' AND completed_at >= ?",
+      [userId, dayStartStr],
+      (err, row) => resolve(!err && row ? (row.cnt || 0) : 0)
+    );
+  });
+}
 
 // Helper tự động đổi sang Proxy sống mới khi phát hiện Proxy cũ chết hẳn
 async function rotateThreadProxy(threadId, reason = '', excludeHost = '') {
@@ -185,6 +197,25 @@ const initJobs = () => {
               return;
             }
 
+            // Kiểm tra khóa giới hạn video/ngày theo cấu hình từng nhóm tài khoản (giữ nguyên task chờ đến 00:05 ngày mai)
+            const dailyLimit = importService.getDailyLimitForUser(t.username, t.country);
+            let todayCompletedBefore = 0;
+            if (dailyLimit > 0) {
+              todayCompletedBefore = await getTodayCompletedCount(t.user_id, t.country);
+              if (todayCompletedBefore >= dailyLimit) {
+                const resetInfo = importService.getNextMarketResetInfo(t.country);
+                const lockMsg = `Đã đạt khóa ${todayCompletedBefore}/${dailyLimit} video hôm nay — nghỉ đến ${resetInfo.label}`;
+                await new Promise((res, rej) =>
+                  db.run(
+                    "UPDATE threads SET error = ?, next_run_at = ? WHERE id = ?",
+                    [lockMsg, resetInfo.unlockSec, t.id],
+                    err => err ? rej(err) : res()
+                  )
+                );
+                return;
+              }
+            }
+
             // Kiểm tra lại trạng thái luồng trong DB
             const threadCheck = await new Promise((res, rej) =>
               db.get("SELECT status FROM threads WHERE id = ?", [t.id], (err, row) => err ? rej(err) : res(row))
@@ -258,7 +289,12 @@ const initJobs = () => {
               const minDelay = t.delay_min || 60;
               const maxDelay = t.delay_max || 180;
               const randomDelay = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
-              const nextRunTime = Math.floor(Date.now() / 1000) + randomDelay;
+              const hitDailyLockNow = dailyLimit > 0 && (todayCompletedBefore + 1) >= dailyLimit;
+              const resetInfoAfter = hitDailyLockNow ? importService.getNextMarketResetInfo(t.country) : null;
+              const nextRunTime = hitDailyLockNow ? resetInfoAfter.unlockSec : (Math.floor(Date.now() / 1000) + randomDelay);
+              const lockMsgAfter = hitDailyLockNow
+                ? `Đã đạt khóa ${todayCompletedBefore + 1}/${dailyLimit} video hôm nay — nghỉ đến ${resetInfoAfter.label}`
+                : null;
 
               await Promise.all([
                 VideoTask.updateStatus(task.id, 'completed', {
@@ -273,8 +309,8 @@ const initJobs = () => {
                 }),
                 new Promise((res, rej) => {
                   db.run(
-                    "UPDATE threads SET videos_uploaded = videos_uploaded + 1, next_run_at = ? WHERE id = ?",
-                    [nextRunTime, t.id],
+                    "UPDATE threads SET videos_uploaded = videos_uploaded + 1, next_run_at = ?, error = ? WHERE id = ?",
+                    [nextRunTime, lockMsgAfter, t.id],
                     (err) => {
                       if (err) return rej(err);
                       if (t.count_video_upload > 0 && (t.videos_uploaded + 1) >= t.count_video_upload) {
@@ -471,26 +507,55 @@ const initJobs = () => {
                 ]);
                 return;
               }
+              const errMsgLower = errMsg.toLowerCase();
               const isPhoneGatewayErr =
                 errMsg.includes('PhoneSign Gateway') ||
                 errMsg.includes('hàng đợi') ||
                 errMsg.includes('300000ms') ||
                 errMsg.includes('265000ms') ||
                 errMsg.includes('hard Timeout') ||
+                errMsg.includes('HTTP 530') ||
+                errMsg.includes('error-1033') ||
+                errMsgLower.includes('cloudflare') ||
+                errMsgLower.includes('argo tunnel') ||
+                errMsgLower.includes('unable to reach the origin') ||
+                errMsgLower.includes('context canceled') ||
+                errMsg.includes('HTTP 520') ||
+                errMsg.includes('HTTP 521') ||
+                errMsg.includes('HTTP 522') ||
+                errMsg.includes('HTTP 523') ||
                 errMsg.includes('HTTP 524') ||
+                errMsg.includes('HTTP 525') ||
+                errMsg.includes('HTTP 526') ||
                 errMsg.includes('HTTP 504') ||
                 (uploadErr?.failedFunction === 'createPost' && (errMsg.includes('HTTP 503') || errMsg.includes('HTTP 502')));
               const isProxyAuth407 = !isPhoneGatewayErr && errMsg.includes('407');
+              const isProxyDnsDead =
+                !isPhoneGatewayErr &&
+                !errMsgLower.includes('sign.aptm.io.vn') &&
+                (errMsg.includes('ENOTFOUND') || errMsg.includes('EAI_AGAIN'));
               const isHardProxyDead =
                 !isPhoneGatewayErr &&
                 (errMsg.includes('407') ||
+                  isProxyDnsDead ||
+                  errMsgLower.includes('không kết nối được sau 3 lần thử') ||
+                  errMsgLower.includes('connect: 503') ||
                   errMsg.includes('ECONNREFUSED') ||
                   errMsg.includes('ECONNRESET') ||
-                  errMsg.toLowerCase().includes('connection reset') ||
+                  errMsgLower.includes('connection reset') ||
+                  errMsgLower.includes('failed to connect') ||
+                  errMsgLower.includes('unable to resolve host') ||
+                  errMsgLower.includes('sockettimeoutexception') ||
                   errMsg.includes('ETIMEDOUT'));
               let autoChanged = false;
 
-              if (!isCookieErr && !isCaptchaErr && !isTokenServerErr && !isPhoneGatewayErr && (isProxyAuth407 || (isHardProxyDead && fails >= 2))) {
+              if (isProxyDnsDead && t.proxy_host && t.proxy_port && errMsg.includes(`${t.proxy_host}:${t.proxy_port}`)) {
+                db.run("DELETE FROM proxies WHERE proxy LIKE ?", [`${t.proxy_host}:${t.proxy_port}%`], () => {
+                  console.log(`🗑️ [Auto-Proxy] Đã xóa proxy chết DNS khỏi kho: ${t.proxy_host}:${t.proxy_port}`);
+                });
+              }
+
+              if (!isCookieErr && !isCaptchaErr && !isTokenServerErr && !isPhoneGatewayErr && (isProxyAuth407 || isProxyDnsDead || (isHardProxyDead && fails >= 2))) {
                 await rotateThreadProxy(t.id, `${errMsg} (lần ${fails})`, t.proxy_host || '');
                 consecutiveFailures.delete(t.id);
                 autoChanged = true;
@@ -546,17 +611,62 @@ const initJobs = () => {
     }
   }, 1000);
 
-  // Tự động reset tất cả luồng theo lịch cấu hình
+  // Tự động đánh thức các luồng đã nghỉ giới hạn ngày + tự nạp video mới theo cấu hình Smart DB tại giờ hẹn (running_time_again)
+  let lastScheduledRunKey = '';
+  let scheduledRunning = false;
   cron.schedule('* * * * *', async () => {
     try {
-      const resetTime = await Config.getRunningTimeAgain();
-      const currentTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
-      if (currentTime === resetTime) {
-        await Thread.resetAllToInprogressThreads();
-        console.log('[cron] All threads reset to inprogress');
+      const resetTime = String((await Config.getRunningTimeAgain()) || '').trim();
+      if (!resetTime || !/^\d{2}:\d{2}$/.test(resetTime)) return;
+      const nowDt = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const currentTime = `${pad(nowDt.getHours())}:${pad(nowDt.getMinutes())}`;
+      const runKey = `${nowDt.getFullYear()}-${pad(nowDt.getMonth() + 1)}-${pad(nowDt.getDate())} ${currentTime}`;
+      if (currentTime !== resetTime || lastScheduledRunKey === runKey || scheduledRunning) return;
+
+      lastScheduledRunKey = runKey;
+      scheduledRunning = true;
+      try {
+        const resumed = await Thread.resetAllToInprogressThreads();
+        console.log(`⏰ [cron ${resetTime}] Đã mở lại ${resumed || 0} luồng nghỉ giới hạn ngày (giữ nguyên nick chết cookie / bị tắt).`);
+
+        const cfg = importService.getImportConfigs();
+        if (cfg?.general?.importMode !== 'sheet') {
+          const delayMin = cfg?.general?.delayMin || '140';
+          const delayMax = cfg?.general?.delayMax || '195';
+          for (const [rowKey, rowCfg] of Object.entries(cfg?.countries || {})) {
+            const videoFolder = String(rowCfg?.videoFolder || '').trim();
+            const country = rowKey.startsWith('custom')
+              ? String(rowCfg?.customCode || '').trim().toLowerCase()
+              : rowKey.trim().toLowerCase();
+            if (!videoFolder || !country) continue;
+            try {
+              const out = await importService.executeSmartImport({
+                rowKey,
+                videoFolder,
+                delayMin,
+                delayMax,
+                country,
+                autoStart: true,
+                maxVideosPerAccount: rowCfg?.maxVideosPerAccount || '0',
+                minLinks: rowCfg?.minLinks || '2',
+                dailyLimit: rowCfg?.dailyLimit !== undefined ? rowCfg.dailyLimit : '0',
+                hashtag: rowCfg?.hashtag !== undefined ? String(rowCfg.hashtag) : undefined,
+                accountMode: rowCfg?.accountMode || 'auto',
+                accountList: Array.isArray(rowCfg?.accountList) ? rowCfg.accountList : []
+              });
+              console.log(`⏰ [cron ${resetTime}] [${rowKey}/${country.toUpperCase()}] ${out?.message || (out?.success ? 'OK' : 'Skipped')}`);
+            } catch (rowErr) {
+              console.error(`⏰ [cron ${resetTime}] Lỗi auto-import [${rowKey}/${country}]:`, rowErr.message);
+            }
+          }
+        }
+      } finally {
+        scheduledRunning = false;
       }
     } catch (e) {
-      console.error('[cron] Error restarting threads:', e);
+      scheduledRunning = false;
+      console.error('[cron] Error in daily scheduled run:', e);
     }
   });
 };

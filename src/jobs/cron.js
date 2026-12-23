@@ -499,13 +499,26 @@ const initJobs = () => {
                 ]);
                 return;
               }
+              const errMsgLower = errMsg.toLowerCase();
               const isPhoneGatewayErr =
                 errMsg.includes('PhoneSign Gateway') ||
                 errMsg.includes('hàng đợi') ||
                 errMsg.includes('300000ms') ||
                 errMsg.includes('265000ms') ||
                 errMsg.includes('hard Timeout') ||
+                errMsg.includes('HTTP 530') ||
+                errMsg.includes('error-1033') ||
+                errMsgLower.includes('cloudflare') ||
+                errMsgLower.includes('argo tunnel') ||
+                errMsgLower.includes('unable to reach the origin') ||
+                errMsgLower.includes('context canceled') ||
+                errMsg.includes('HTTP 520') ||
+                errMsg.includes('HTTP 521') ||
+                errMsg.includes('HTTP 522') ||
+                errMsg.includes('HTTP 523') ||
                 errMsg.includes('HTTP 524') ||
+                errMsg.includes('HTTP 525') ||
+                errMsg.includes('HTTP 526') ||
                 errMsg.includes('HTTP 504') ||
                 (uploadErr?.failedFunction === 'createPost' && (errMsg.includes('HTTP 503') || errMsg.includes('HTTP 502')));
               const isProxyAuth407 = !isPhoneGatewayErr && errMsg.includes('407');
@@ -514,7 +527,10 @@ const initJobs = () => {
                 (errMsg.includes('407') ||
                   errMsg.includes('ECONNREFUSED') ||
                   errMsg.includes('ECONNRESET') ||
-                  errMsg.toLowerCase().includes('connection reset') ||
+                  errMsgLower.includes('connection reset') ||
+                  errMsgLower.includes('failed to connect') ||
+                  errMsgLower.includes('unable to resolve host') ||
+                  errMsgLower.includes('sockettimeoutexception') ||
                   errMsg.includes('ETIMEDOUT'));
               let autoChanged = false;
 

@@ -40,3 +40,7 @@ bin/phonesign-adb/port.txt
 bin/phonesign-adb/*.log
 bin/phonesign-adb/*.old
 bin/phonesign-adb/PhoneSignUsbGuard.xml
+
+# WebView2 runtime cache (locked while ShopeeVideoUploader.exe is running) & local Cookie exports
+exe/webview_data/
+Cookie/
