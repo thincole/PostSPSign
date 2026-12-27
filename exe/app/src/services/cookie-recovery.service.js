@@ -661,7 +661,7 @@ function compactProfileName(str = '') {
 }
 
 /**
- * Tách tiền tố quốc gia do APTMBrowser ghép khi xuất cookie (VD: MYPH4060 -> PH4060, PHPH621 -> PH621, IDPH101 -> PH101)
+ * Tách tiền tố quốc gia khỏi username (VD: MYPH4060 -> PH4060, 4060; ID2106 -> 2106; PH_3002 -> 3002; TH99 -> 99)
  */
 function stripCountryPrefixCandidates(rawName = '', countryCode = '') {
   const raw = String(rawName || '').trim();
@@ -669,19 +669,34 @@ function stripCountryPrefixCandidates(rawName = '', countryCode = '') {
   const cc = normalizeProfileName(countryCode);
   const prefixes = [];
   if (cc && /^[a-z]{2}$/.test(cc)) prefixes.push(cc);
-  for (const code of ['my', 'ph', 'vn', 'id', 'th', 'sg', 'tw', 'br']) {
+  for (const code of ['my', 'ph', 'vn', 'id', 'th', 'sg', 'tw', 'br', 'mx', 'co', 'cl']) {
     if (!prefixes.includes(code)) prefixes.push(code);
   }
   const results = [];
-  const seen = new Set();
-  for (const p of prefixes) {
-    const m = raw.match(new RegExp(`^${p}[_\\-\\s]*([a-z][a-z0-9_\\-\\s]{2,})$`, 'i'));
-    if (m && m[1]) {
-      const cand = m[1].trim();
-      const key = compactProfileName(cand);
-      if (key && !seen.has(key)) {
+  const seen = new Set([compactProfileName(raw)]);
+  const queue = [{ text: raw, depth: 0 }];
+
+  while (queue.length > 0) {
+    const { text, depth } = queue.shift();
+    if (depth >= 3) continue;
+    for (const p of prefixes) {
+      const patterns = [
+        // Tiền tố + dãy số cuối (VD: ID2106 -> 2106, PH_3002 -> 3002, TH99 -> 99)
+        new RegExp(`^${p}[_\\-\\s]*(\\d+)$`, 'i'),
+        // Tiền tố + dấu phân cách + phần còn lại
+        new RegExp(`^${p}[_\\-\\s]+([a-z0-9][a-z0-9_\\-\\s]+)$`, 'i'),
+        // Tiền tố ghép tiền tố / tên (VD: MYPH4060 -> PH4060 -> 4060)
+        new RegExp(`^${p}([a-z][a-z0-9_\\-\\s]{2,})$`, 'i'),
+      ];
+      for (const re of patterns) {
+        const m = text.match(re);
+        if (!m || !m[1]) continue;
+        const cand = m[1].trim();
+        const key = compactProfileName(cand);
+        if (!key || seen.has(key)) continue;
         seen.add(key);
         results.push(cand);
+        queue.push({ text: cand, depth: depth + 1 });
       }
     }
   }
@@ -874,26 +889,33 @@ async function syncCookieFromExtension({ cookie, domain, country, threadId, user
     if (matchedThread) matchBy = `SPC_F`;
   }
 
-  // 4. Khớp theo Username / Tên Profile APTMBrowser (VD: PH3009, PH_1230, hoặc PH4060 trên shopee.com.my -> MYPH4060)
+  // 4. Khớp theo Username / Tên Profile APTMBrowser (VD: PH3009, PH_1230, ID2106 <-> 2106, MYPH4060 <-> PH4060/4060)
   if (!matchedThread && effectiveUsername) {
     const effNorm = normalizeProfileName(effectiveUsername);
     const effCompact = compactProfileName(effectiveUsername);
+    const effStrippedCompacts = stripCountryPrefixCandidates(effectiveUsername, detectedCountry).map(compactProfileName);
     const prefixedCompact = detectedCountry && effCompact ? `${detectedCountry}${effCompact}` : '';
     const sameCountryThreads = threads.filter(t => normalizeProfileName(t.country || 'vn') === detectedCountry);
-    matchedThread = sameCountryThreads.find(t => {
+    const matchesThreadUsername = (t) => {
       const tNorm = normalizeProfileName(t.username);
       const tComp = compactProfileName(t.username);
+      const tStripped = stripCountryPrefixCandidates(t.username, t.country).map(compactProfileName);
       return (
         tNorm === effNorm ||
         (effCompact && tComp === effCompact) ||
         (prefixedCompact && tComp === prefixedCompact) ||
-        (effCompact && stripCountryPrefixCandidates(t.username, t.country).some(c => compactProfileName(c) === effCompact))
+        (effCompact && tStripped.includes(effCompact)) ||
+        (effStrippedCompacts.length > 0 && effStrippedCompacts.includes(tComp))
       );
-    });
+    };
+    matchedThread = sameCountryThreads.find(matchesThreadUsername);
     if (!matchedThread) {
       matchedThread = threads.find(
         t => normalizeProfileName(t.username) === effNorm || (effCompact && compactProfileName(t.username) === effCompact)
       );
+    }
+    if (!matchedThread) {
+      matchedThread = threads.find(matchesThreadUsername);
     }
     if (matchedThread) matchBy = `Username (${effectiveUsername})`;
   }
@@ -958,7 +980,7 @@ async function findAptmProfileForThread(thread, profilesList = null) {
     if (compactMatch) return compactMatch;
   }
 
-  // 2b. Tách tiền tố quốc gia (VD: MYPH4060 -> PH4060, PHPH621 -> PH621, IDPH101 -> PH101)
+  // 2b. Tách tiền tố quốc gia (VD: ID2106 -> 2106, PH3002 -> 3002, MYPH540 -> PH540 / 540, IDPH101 -> PH101 / 101)
   const strippedCandidates = stripCountryPrefixCandidates(rawUser, countryCode);
   for (const cand of strippedCandidates) {
     const candNorm = normalizeProfileName(cand);
@@ -967,6 +989,14 @@ async function findAptmProfileForThread(thread, profilesList = null) {
     const candCompact = compactProfileName(cand);
     const compactStripped = profiles.find(p => compactProfileName(p.name) === candCompact);
     if (compactStripped) return compactStripped;
+  }
+
+  // 2c. Fallback dãy số cuối nếu username dạng TIỀN_TỐ_HOA + SỐ (VD: ID2106, KH2106, SP_2106 -> profile "2106")
+  const trailingDigitsMatch = rawUser.match(/^[A-Z]{2,4}[_\-\s]*(\d{2,})$/);
+  if (trailingDigitsMatch && trailingDigitsMatch[1]) {
+    const digits = trailingDigitsMatch[1];
+    const digitMatch = profiles.find(p => compactProfileName(p.name) === digits);
+    if (digitMatch) return digitMatch;
   }
 
   // 3. Nếu username dạng số (VD: 101, 2001) -> thử khớp tiền tố quốc gia (VD: PH101, PH_101)

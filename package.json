@@ -1,6 +1,6 @@
 {
   "name": "tool-local-upload-shopee",
-  "version": "26.0.28",
+  "version": "26.0.29",
   "description": "Tool upload video local lên Shopee với Excel mapping",
   "main": "src/app.js",
   "license": "MIT",
