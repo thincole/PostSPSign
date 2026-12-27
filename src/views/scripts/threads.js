@@ -193,7 +193,7 @@ function renderThreadTable() {
       let pMatch = false;
       if (t.proxy_host) {
         const pHost = t.proxy_host.toLowerCase();
-        if (searchVal === 'id' || searchVal === 'vn' || searchVal === 'ph' || searchVal === 'my') {
+        if (searchVal === 'id' || searchVal === 'vn' || searchVal === 'ph' || searchVal === 'my' || searchVal === 'th') {
           pMatch = false; // Khi tìm mã quốc gia ngắn, không tìm trong domain proxy
         } else {
           pMatch = pHost.includes(searchVal);

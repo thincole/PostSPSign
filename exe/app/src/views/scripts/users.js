@@ -58,9 +58,11 @@ function filterUsers() {
   const searchInput = document.getElementById('userSearchInput');
   const countryFilter = document.getElementById('userCountryFilter');
   const mcnFilter = document.getElementById('userMcnFilter');
+  const commFilter = document.getElementById('userCommFilter');
   const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
   const selectedCountry = countryFilter ? countryFilter.value : 'all';
   const selectedMcn = mcnFilter ? mcnFilter.value : 'all';
+  const selectedComm = commFilter ? commFilter.value : 'all';
 
   const rows = document.querySelectorAll('#userTableBody tr.user-row');
   let visibleCount = 0;
@@ -68,8 +70,10 @@ function filterUsers() {
   rows.forEach((row) => {
     const country = (row.dataset.country || 'vn').toLowerCase();
     const mcnState = (row.dataset.mcnState || 'unchecked').toLowerCase();
+    const commState = (row.dataset.commState || 'unchecked').toLowerCase();
     const username = (row.dataset.username || '').toLowerCase();
     const shopeeUsername = (row.dataset.shopeeUsername || '').toLowerCase();
+    const affiliateId = (row.dataset.affiliateId || '').toLowerCase();
     const proxy = (row.dataset.proxy || '').toLowerCase();
     const cookie = (row.querySelector('input[readonly]')?.value || '').toLowerCase();
 
@@ -79,9 +83,13 @@ function filterUsers() {
       (selectedMcn === 'expiring' && mcnState === 'expiring') ||
       (selectedMcn === 'active' && (mcnState === 'active' || mcnState === 'expiring')) ||
       (selectedMcn === 'none' && (mcnState === 'none' || mcnState === 'unchecked'));
-    const matchQuery = !query || username.includes(query) || shopeeUsername.includes(query) || proxy.includes(query) || cookie.includes(query);
+    const matchComm =
+      selectedComm === 'all' ||
+      (selectedComm === 'yes' && commState === 'yes') ||
+      (selectedComm === 'no' && commState !== 'yes');
+    const matchQuery = !query || username.includes(query) || shopeeUsername.includes(query) || affiliateId.includes(query) || proxy.includes(query) || cookie.includes(query);
 
-    if (matchCountry && matchMcn && matchQuery) {
+    if (matchCountry && matchMcn && matchComm && matchQuery) {
       row.classList.remove('d-none');
       visibleCount++;
       const indexCell = row.querySelector('.user-index');
@@ -93,7 +101,7 @@ function filterUsers() {
 
   const summaryBadge = document.getElementById('userCountSummary');
   if (summaryBadge) {
-    if (selectedCountry === 'all' && selectedMcn === 'all' && !query) {
+    if (selectedCountry === 'all' && selectedMcn === 'all' && selectedComm === 'all' && !query) {
       summaryBadge.textContent = `Tổng: ${rows.length} tài khoản`;
     } else {
       summaryBadge.textContent = `Hiển thị: ${visibleCount} / ${rows.length} tài khoản`;
@@ -1036,6 +1044,12 @@ function updateUserMcnRowUI(item) {
       </button>
     </div>
   `;
+  if (item.affiliate_id && typeof updateAffiliateIdCellUI === 'function') {
+    updateAffiliateIdCellUI(item.id, item.affiliate_id);
+  }
+  if (item.has_commission_30d !== undefined && item.has_commission_30d !== null && typeof updateCommissionCellUI === 'function') {
+    updateCommissionCellUI(item.id, item.has_commission_30d, item.commission_orders_30d);
+  }
 }
 
 async function checkSingleUserMcn(userId, btn) {
@@ -1602,6 +1616,179 @@ function updateShopeeUsernameCellUI(userId, shopeeUsername) {
   wrap.appendChild(pill);
   wrap.appendChild(refreshBtn);
   cell.appendChild(wrap);
+
+  // Preserve commission badge underneath pill if present
+  const existingState = row ? (row.dataset.commState || 'unchecked') : 'unchecked';
+  const existingOrders = row ? (row.dataset.commOrders || '') : '';
+  const badgeDiv = document.createElement('div');
+  badgeDiv.className = 'mt-1';
+  badgeDiv.id = 'userCommBadge_' + userId;
+  cell.appendChild(badgeDiv);
+  if (existingState === 'yes' || existingState === 'no') {
+    updateCommissionCellUI(userId, existingState === 'yes' ? 1 : 0, existingOrders);
+  }
+}
+
+function updateCommissionCellUI(userId, hasComm, orders30d) {
+  const row = document.querySelector(`#userTableBody tr.user-row[data-user-id="${userId}"]`);
+  const isYes = hasComm === 1 || hasComm === true || hasComm === 'yes';
+  const isNo = hasComm === 0 || hasComm === false || hasComm === 'no';
+  const state = isYes ? 'yes' : (isNo ? 'no' : 'unchecked');
+  const ordersNum = orders30d !== null && orders30d !== undefined && orders30d !== '' ? Number(orders30d) : '';
+
+  if (row) {
+    row.dataset.commState = state;
+    row.dataset.commOrders = ordersNum === '' || isNaN(ordersNum) ? '' : String(ordersNum);
+  }
+  let badgeDiv = document.getElementById('userCommBadge_' + userId);
+  if (!badgeDiv) {
+    const cell = document.getElementById('userAffiliateIdCell_' + userId);
+    if (cell) {
+      badgeDiv = document.createElement('div');
+      badgeDiv.className = 'mt-1';
+      badgeDiv.id = 'userCommBadge_' + userId;
+      cell.appendChild(badgeDiv);
+    }
+  }
+  if (!badgeDiv) return;
+  if (state === 'yes') {
+    const orderTxt = ordersNum > 0 ? ` (${ordersNum} đơn)` : '';
+    badgeDiv.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;" title="Đã phát sinh hoa hồng hợp lệ trong 30 ngày gần đây">💰 Có HH 30n${orderTxt}</span>`;
+  } else if (state === 'no') {
+    badgeDiv.innerHTML = `<span class="badge bg-light text-muted border" style="font-size:0.65rem;" title="Chưa có hoa hồng hợp lệ trong 30 ngày gần đây">Chưa HH 30n</span>`;
+  } else {
+    badgeDiv.innerHTML = '';
+  }
+}
+
+async function copyAffiliateId(affId) {
+  const val = String(affId || '').trim();
+  if (!val) return;
+  const ok = await copyTextReliable(val);
+  if (ok) {
+    showToast(`Đã copy Affiliate ID: ${val}`, 'success');
+  } else {
+    showToast(`Không copy được tự động, Affiliate ID: ${val}`, 'warning');
+  }
+}
+
+function updateAffiliateIdCellUI(userId, affId) {
+  const cell = document.getElementById('userAffiliateIdCell_' + userId);
+  const row = document.querySelector(`#userTableBody tr.user-row[data-user-id="${userId}"]`);
+  const val = String(affId || '').trim();
+  if (row && val) {
+    row.dataset.affiliateId = val.toLowerCase();
+    row.dataset.affiliateIdRaw = val;
+  }
+  if (!cell || !val) return;
+
+  cell.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'd-flex align-items-center justify-content-between gap-1';
+
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'shopee-user-pill affiliate-id-pill';
+  pill.setAttribute('data-affiliate-id', val);
+  pill.title = `Bấm để copy Affiliate ID: ${val}`;
+  pill.onclick = () => copyAffiliateId(val);
+
+  const span = document.createElement('span');
+  span.className = 'affiliate-id-text font-monospace';
+  span.textContent = val;
+
+  const icon = document.createElement('i');
+  icon.className = 'bi bi-clipboard ms-1 opacity-75';
+
+  pill.appendChild(span);
+  pill.appendChild(icon);
+
+  const refreshBtn = document.createElement('button');
+  refreshBtn.type = 'button';
+  refreshBtn.className = 'mcn-refresh-btn flex-shrink-0';
+  refreshBtn.title = 'Lấy lại Affiliate ID & copy';
+  refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i>';
+  refreshBtn.onclick = () => fetchAffiliateId(userId, refreshBtn);
+
+  wrap.appendChild(pill);
+  wrap.appendChild(refreshBtn);
+  cell.appendChild(wrap);
+
+  // Preserve commission badge underneath pill if present
+  const existingState = row ? (row.dataset.commState || 'unchecked') : 'unchecked';
+  const existingOrders = row ? (row.dataset.commOrders || '') : '';
+  const badgeDiv = document.createElement('div');
+  badgeDiv.className = 'mt-1';
+  badgeDiv.id = 'userCommBadge_' + userId;
+  cell.appendChild(badgeDiv);
+  if (existingState === 'yes' || existingState === 'no') {
+    updateCommissionCellUI(userId, existingState === 'yes' ? 1 : 0, existingOrders);
+  }
+}
+
+function updateCommissionCellUI(userId, hasComm, orders30d) {
+  const row = document.querySelector(`#userTableBody tr.user-row[data-user-id="${userId}"]`);
+  const isYes = hasComm === 1 || hasComm === true || hasComm === 'yes';
+  const isNo = hasComm === 0 || hasComm === false || hasComm === 'no';
+  const state = isYes ? 'yes' : (isNo ? 'no' : 'unchecked');
+  const ordersNum = orders30d !== null && orders30d !== undefined && orders30d !== '' ? Number(orders30d) : '';
+
+  if (row) {
+    row.dataset.commState = state;
+    row.dataset.commOrders = ordersNum === '' || isNaN(ordersNum) ? '' : String(ordersNum);
+  }
+  let badgeDiv = document.getElementById('userCommBadge_' + userId);
+  if (!badgeDiv) {
+    const cell = document.getElementById('userAffiliateIdCell_' + userId);
+    if (cell) {
+      badgeDiv = document.createElement('div');
+      badgeDiv.className = 'mt-1';
+      badgeDiv.id = 'userCommBadge_' + userId;
+      cell.appendChild(badgeDiv);
+    }
+  }
+  if (!badgeDiv) return;
+  if (state === 'yes') {
+    const orderTxt = ordersNum > 0 ? ` (${ordersNum} đơn)` : '';
+    badgeDiv.innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;" title="Đã phát sinh hoa hồng hợp lệ trong 30 ngày gần đây">💰 Có HH 30n${orderTxt}</span>`;
+  } else if (state === 'no') {
+    badgeDiv.innerHTML = `<span class="badge bg-light text-muted border" style="font-size:0.65rem;" title="Chưa có hoa hồng hợp lệ trong 30 ngày gần đây">Chưa HH 30n</span>`;
+  } else {
+    badgeDiv.innerHTML = '';
+  }
+}
+
+async function fetchAffiliateId(userId, btn) {
+  const originalHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;"></span>';
+  }
+  try {
+    const res = await fetch(`/api/users/${userId}/fetch-affiliate-id`, { method: 'POST' });
+    const json = await res.json();
+    if (json.success && json.data && json.data.affiliate_id) {
+      const affId = json.data.affiliate_id;
+      updateAffiliateIdCellUI(userId, affId);
+      if (json.data.shopee_username) {
+        updateShopeeUsernameCellUI(userId, json.data.shopee_username);
+      }
+      const copied = await copyTextReliable(affId);
+      if (copied) {
+        showToast(`Affiliate ID: ${affId} (đã copy)`, 'success');
+      } else {
+        showToast(`Đã lấy Affiliate ID: ${affId}`, 'success');
+      }
+      return;
+    }
+    showToast(json.error || 'Không lấy được Affiliate ID', 'error');
+  } catch (err) {
+    showToast('Lỗi kết nối khi lấy Affiliate ID', 'error');
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
 }
 
 async function fetchShopeeUsername(userId, btn) {
@@ -1613,14 +1800,20 @@ async function fetchShopeeUsername(userId, btn) {
   try {
     const res = await fetch(`/api/users/${userId}/fetch-shopee-username`, { method: 'POST' });
     const json = await res.json();
-    if (json.success && json.data && json.data.shopee_username) {
-      const shopeeUsername = json.data.shopee_username;
-      updateShopeeUsernameCellUI(userId, shopeeUsername);
-      const copied = await copyTextReliable(shopeeUsername);
-      if (copied) {
-        showToast(`User Shopee: ${shopeeUsername} (đã copy)`, 'success');
+    if (json.success && json.data && (json.data.shopee_username || json.data.affiliate_id)) {
+      const shopeeUsername = json.data.shopee_username || '';
+      const affId = json.data.affiliate_id || '';
+      if (shopeeUsername) updateShopeeUsernameCellUI(userId, shopeeUsername);
+      if (affId) updateAffiliateIdCellUI(userId, affId);
+      if (json.data.has_commission_30d !== undefined && json.data.has_commission_30d !== null) {
+        updateCommissionCellUI(userId, json.data.has_commission_30d, json.data.commission_orders_30d);
+      }
+      if (shopeeUsername) {
+        const copied = await copyTextReliable(shopeeUsername);
+        const affPart = affId ? ` · Aff ID: ${affId}` : '';
+        showToast(`User Shopee: ${shopeeUsername}${affPart}${copied ? ' (đã copy)' : ''}`, 'success');
       } else {
-        showToast(`Đã lấy User Shopee: ${shopeeUsername}`, 'success');
+        showToast(`Đã lấy Affiliate ID: ${affId}`, 'success');
       }
       return;
     }
@@ -1634,14 +1827,14 @@ async function fetchShopeeUsername(userId, btn) {
   }
 }
 
-// ==================== XUẤT USER (USER SHOPEE) + LẤY HÀNG LOẠT ====================
+// ==================== XUẤT USER SHOPEE & AFFILIATE ID + LẤY HÀNG LOẠT ====================
 let _exportSpUserPollTimer = null;
 let _exportSpUserNextIdx = 0;
 
 function _getRowShopeeUsernameRaw(row) {
   const fromAttr = (row.dataset.shopeeUsernameRaw || '').trim();
   if (fromAttr) return fromAttr;
-  const pill = row.querySelector('.shopee-user-pill');
+  const pill = row.querySelector('#userShopeeCell_' + row.dataset.userId + ' .shopee-user-pill');
   if (pill) {
     const pVal = (pill.getAttribute('data-shopee-user') || pill.querySelector('.shopee-user-text')?.textContent || '').trim();
     if (pVal) return pVal;
@@ -1649,36 +1842,103 @@ function _getRowShopeeUsernameRaw(row) {
   return '';
 }
 
-function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', includeLocal = false, mcnFilter = 'all') {
+function _getRowAffiliateIdRaw(row) {
+  const fromAttr = (row.dataset.affiliateIdRaw || '').trim();
+  if (fromAttr) return fromAttr;
+  const pill = row.querySelector('.affiliate-id-pill');
+  if (pill) {
+    const pVal = (pill.getAttribute('data-affiliate-id') || pill.querySelector('.affiliate-id-text')?.textContent || '').trim();
+    if (pVal) return pVal;
+  }
+  return '';
+}
+
+function getExportShopeeUsersInfo(countryFilter = 'all', activeFilter = 'all', format = 'user', mcnFilter = 'all', onlyCommission = false) {
   const rows = document.querySelectorAll('#userTableBody tr.user-row');
   const lines = [];
   const rawShopeeUsers = [];
+  const rawAffiliateIds = [];
   let matchedRows = 0;
-  let missingIds = [];
+  let preCommRows = 0;
+  let commYesCount = 0;
+  let commNoCount = 0;
+  let commUncheckedIds = [];
+  let allBaseMatchedIds = [];
+  let missingUserIds = [];
+  let missingAffIds = [];
+  let missingAnyIds = [];
 
   rows.forEach((row) => {
     const country = (row.dataset.country || 'vn').toLowerCase();
     const activeSwitch = row.querySelector('.user-active-switch');
     const isActive = activeSwitch ? activeSwitch.checked : true;
     const mcnState = (row.dataset.mcnState || 'unchecked').toLowerCase();
+    const commState = (row.dataset.commState || 'unchecked').toLowerCase();
     if (countryFilter !== 'all' && country !== countryFilter) return;
     if (activeFilter === 'active' && !isActive) return;
     if (activeFilter === 'inactive' && isActive) return;
     if (mcnFilter === 'none' && !(mcnState === 'none' || mcnState === 'unchecked')) return;
 
+    const uid = parseInt(row.dataset.userId || '0', 10);
+    preCommRows++;
+    if (uid > 0) allBaseMatchedIds.push(uid);
+    if (commState === 'yes') commYesCount++;
+    else if (commState === 'no') commNoCount++;
+    else if (uid > 0) commUncheckedIds.push(uid);
+
+    if (onlyCommission && commState !== 'yes') return;
+
     matchedRows++;
     const spUser = _getRowShopeeUsernameRaw(row);
+    const affId = _getRowAffiliateIdRaw(row);
     const localName = (row.dataset.usernameRaw || row.querySelector('td:nth-child(3) strong')?.textContent || '').trim();
-    if (spUser) {
-      rawShopeeUsers.push(spUser);
-      lines.push(includeLocal && localName ? `${localName}|${spUser}` : spUser);
-    } else {
-      const uid = parseInt(row.dataset.userId || '0', 10);
-      if (uid > 0) missingIds.push(uid);
+
+    if (spUser) rawShopeeUsers.push(spUser);
+    else if (uid > 0) missingUserIds.push(uid);
+
+    if (affId) rawAffiliateIds.push(affId);
+    else if (uid > 0) missingAffIds.push(uid);
+
+    if ((!spUser || !affId) && uid > 0) missingAnyIds.push(uid);
+
+    if (format === 'user') {
+      if (spUser) lines.push(spUser);
+    } else if (format === 'local_user') {
+      if (spUser) lines.push(localName ? `${localName}|${spUser}` : spUser);
+    } else if (format === 'affiliate_id') {
+      if (affId) lines.push(affId);
+    } else if (format === 'local_aff') {
+      if (affId) lines.push(localName ? `${localName}|${affId}` : affId);
+    } else if (format === 'user_aff') {
+      if (spUser || affId) lines.push(`${spUser}|${affId}`);
+    } else if (format === 'local_user_aff') {
+      if (spUser || affId) lines.push(`${localName}|${spUser}|${affId}`);
     }
   });
 
-  return { lines, rawShopeeUsers, matchedRows, missingIds };
+  // Choose which missing IDs are needed for the active format
+  const missingIds =
+    format === 'user' || format === 'local_user'
+      ? missingUserIds
+      : format === 'affiliate_id' || format === 'local_aff'
+        ? missingAffIds
+        : missingAnyIds;
+
+  return {
+    lines,
+    rawShopeeUsers,
+    rawAffiliateIds,
+    matchedRows,
+    preCommRows,
+    commYesCount,
+    commNoCount,
+    commUncheckedIds,
+    allBaseMatchedIds,
+    missingIds,
+    missingUserIds,
+    missingAffIds,
+    missingAnyIds
+  };
 }
 
 function showExportShopeeUsersModal() {
@@ -1686,14 +1946,20 @@ function showExportShopeeUsersModal() {
   if (countrySelect) {
     const counts = { all: 0 };
     const hasSp = { all: 0 };
+    const hasAff = { all: 0 };
     document.querySelectorAll('#userTableBody tr.user-row').forEach((row) => {
       const c = (row.dataset.country || 'vn').toLowerCase();
       const sp = _getRowShopeeUsernameRaw(row);
+      const aff = _getRowAffiliateIdRaw(row);
       counts.all++;
       counts[c] = (counts[c] || 0) + 1;
       if (sp) {
         hasSp.all++;
         hasSp[c] = (hasSp[c] || 0) + 1;
+      }
+      if (aff) {
+        hasAff.all++;
+        hasAff[c] = (hasAff[c] || 0) + 1;
       }
     });
 
@@ -1710,7 +1976,7 @@ function showExportShopeeUsersModal() {
       const opt = document.createElement('option');
       opt.value = code;
       const baseLabel = EXPORT_USERNAME_COUNTRY_LABELS[code] || code.toUpperCase();
-      opt.textContent = `${baseLabel} (${hasSp[code] || 0}/${cnt} có User)`;
+      opt.textContent = `${baseLabel} (User ${hasSp[code] || 0}/${cnt} · Aff ${hasAff[code] || 0}/${cnt})`;
       countrySelect.appendChild(opt);
     });
     countrySelect.value = orderedCodes.includes(prevValue) ? prevValue : 'all';
@@ -1727,6 +1993,12 @@ function showExportShopeeUsersModal() {
     }
   }
 
+  const pageCommFilter = document.getElementById('userCommFilter');
+  const onlyCommEl = document.getElementById('exportSpUserOnlyCommission');
+  if (onlyCommEl && pageCommFilter) {
+    onlyCommEl.checked = pageCommFilter.value === 'yes';
+  }
+
   updateExportShopeeUsersPreview();
   const modalEl = document.getElementById('exportShopeeUsersModal');
   const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -1735,9 +2007,12 @@ function showExportShopeeUsersModal() {
 
 function updateExportShopeeUsersPreview() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
+  const formatEl = document.getElementById('exportSpUserFormat');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
   const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
-  const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
+  const onlyCommEl = document.getElementById('exportSpUserOnlyCommission');
+  const commSummaryEl = document.getElementById('exportSpUserCommSummary');
+  const commBtn = document.getElementById('btnBatchCheckCommission');
   const previewEl = document.getElementById('exportShopeeUsersPreview');
   const badgeEl = document.getElementById('exportShopeeUsersCountBadge');
   const summaryEl = document.getElementById('exportSpUserSummaryText');
@@ -1748,27 +2023,50 @@ function updateExportShopeeUsersPreview() {
   const sendCartBtn = document.getElementById('btnSendShopeeUsersToCartCheck');
 
   const country = countryEl ? countryEl.value : 'all';
+  const format = formatEl ? formatEl.value : 'user';
   const activeScope = activeRadio ? activeRadio.value : 'all';
   const mcnScope = mcnRadio ? mcnRadio.value : 'all';
-  const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
-  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal, mcnScope);
+  const onlyComm = Boolean(onlyCommEl && onlyCommEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, format, mcnScope, onlyComm);
+
+  if (commSummaryEl) {
+    const checkedCnt = info.commYesCount + info.commNoCount;
+    if (checkedCnt === 0) {
+      commSummaryEl.textContent = `(chưa KT ${info.preCommRows} TK)`;
+    } else if (info.commUncheckedIds.length > 0) {
+      commSummaryEl.textContent = `(Có HH: ${info.commYesCount}/${checkedCnt} · chưa KT: ${info.commUncheckedIds.length})`;
+    } else {
+      commSummaryEl.textContent = `(Có HH: ${info.commYesCount}/${info.preCommRows} TK)`;
+    }
+  }
+  if (commBtn && !commBtn.dataset.running) {
+    commBtn.disabled = info.allBaseMatchedIds.length === 0;
+    commBtn.innerHTML = info.commUncheckedIds.length > 0
+      ? `<i class="bi bi-cash-coin me-1"></i>KT Hoa hồng 30n (${info.commUncheckedIds.length} chưa KT)`
+      : `<i class="bi bi-arrow-clockwise me-1"></i>KT lại HH 30n (${info.allBaseMatchedIds.length})`;
+  }
 
   if (summaryEl) {
-    summaryEl.textContent = `Đã có User Shopee: ${info.rawShopeeUsers.length} / ${info.matchedRows} TK`;
+    summaryEl.textContent = `User Shopee: ${info.rawShopeeUsers.length}/${info.matchedRows} · Affiliate ID: ${info.rawAffiliateIds.length}/${info.matchedRows}`;
   }
   if (missingHintEl) {
-    missingHintEl.textContent = info.missingIds.length > 0
-      ? `(còn ${info.missingIds.length} TK chưa lấy)`
-      : (info.matchedRows > 0 ? '✅ Đã lấy đủ 100%' : '');
+    if (onlyComm && info.commUncheckedIds.length > 0 && info.matchedRows === 0) {
+      missingHintEl.textContent = '⚠️ Hãy bấm "KT Hoa hồng 30n" ở trên để quét trước!';
+    } else {
+      missingHintEl.textContent = info.missingAnyIds.length > 0
+        ? `(thiếu ${info.missingIds.length} TK cho định dạng này)`
+        : (info.matchedRows > 0 ? '✅ Đã lấy đủ 100%' : '');
+    }
   }
   if (fetchBtn && !fetchBtn.dataset.running) {
-    fetchBtn.disabled = info.missingIds.length === 0;
-    fetchBtn.innerHTML = info.missingIds.length > 0
-      ? `<i class="bi bi-cloud-download me-1"></i>Lấy User còn thiếu (${info.missingIds.length})`
+    const countToFetch = info.missingIds.length > 0 ? info.missingIds.length : info.missingAnyIds.length;
+    fetchBtn.disabled = countToFetch === 0;
+    fetchBtn.innerHTML = countToFetch > 0
+      ? `<i class="bi bi-cloud-download me-1"></i>Lấy User &amp; Aff ID còn thiếu (${countToFetch})`
       : `<i class="bi bi-check2-circle me-1"></i>Đã lấy đủ`;
   }
   if (badgeEl) {
-    badgeEl.textContent = `${info.lines.length} User Shopee`;
+    badgeEl.textContent = `${info.lines.length} dòng`;
     badgeEl.className = info.lines.length > 0 ? 'badge bg-info text-dark' : 'badge bg-secondary';
   }
   if (previewEl) {
@@ -1779,17 +2077,144 @@ function updateExportShopeeUsersPreview() {
   if (sendCartBtn) sendCartBtn.disabled = info.rawShopeeUsers.length === 0;
 }
 
-async function startBatchFetchShopeeUsers(btn) {
+let _commCheckPollTimer = null;
+let _commCheckNextIdx = 0;
+
+async function startBatchCheckCommission(btn) {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
   const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
   const mcnScope = mcnRadio ? mcnRadio.value : 'all';
-  const info = getExportShopeeUsersInfo(country, activeScope, false, mcnScope);
+  const info = getExportShopeeUsersInfo(country, activeScope, 'user', mcnScope, false);
 
-  if (info.missingIds.length === 0) {
-    showToast('Tất cả tài khoản trong bộ lọc đã có User Shopee', 'info');
+  const targetIds = info.commUncheckedIds.length > 0 ? info.commUncheckedIds : info.allBaseMatchedIds;
+  if (targetIds.length === 0) {
+    showToast('Không có tài khoản nào trong bộ lọc để kiểm tra hoa hồng', 'info');
+    return;
+  }
+
+  const progWrap = document.getElementById('exportSpUserProgressWrap');
+  const progLabel = document.getElementById('exportSpUserProgressLabel');
+  const progPct = document.getElementById('exportSpUserProgressPct');
+  const progBar = document.getElementById('exportSpUserProgressBar');
+  const stopBtn = document.getElementById('btnStopBatchCheckCommission');
+
+  if (btn) {
+    btn.dataset.running = '1';
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang KT HH...';
+  }
+  if (stopBtn) stopBtn.classList.remove('d-none');
+  if (progWrap) progWrap.classList.remove('d-none');
+  if (progBar) progBar.style.width = '5%';
+  if (progLabel) progLabel.textContent = `Đang kiểm tra hoa hồng 30 ngày cho ${targetIds.length} TK...`;
+  if (progPct) progPct.textContent = '0%';
+
+  try {
+    const res = await fetch('/api/users/batch-check-commission', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ country, userIds: targetIds, onlyUnchecked: false })
+    });
+    const json = await res.json();
+    if (!json.success) {
+      showToast(json.error || 'Không khởi chạy được kiểm tra hoa hồng', 'error');
+      _resetBatchCheckCommissionUI();
+      return;
+    }
+    _commCheckNextIdx = 0;
+    _pollBatchCheckCommission();
+  } catch (err) {
+    showToast('Lỗi kết nối khi kiểm tra hoa hồng 30 ngày', 'error');
+    _resetBatchCheckCommissionUI();
+  }
+}
+
+function _resetBatchCheckCommissionUI() {
+  if (_commCheckPollTimer) {
+    clearTimeout(_commCheckPollTimer);
+    _commCheckPollTimer = null;
+  }
+  const btn = document.getElementById('btnBatchCheckCommission');
+  const stopBtn = document.getElementById('btnStopBatchCheckCommission');
+  if (btn) delete btn.dataset.running;
+  if (stopBtn) stopBtn.classList.add('d-none');
+  updateExportShopeeUsersPreview();
+}
+
+async function stopBatchCheckCommission() {
+  try {
+    await fetch('/api/users/batch-check-commission/stop', { method: 'POST' });
+    showToast('Đã gửi yêu cầu dừng kiểm tra hoa hồng', 'warning');
+  } catch (_) {}
+}
+
+async function _pollBatchCheckCommission() {
+  try {
+    const res = await fetch(`/api/users/batch-check-commission/status?since=${_commCheckNextIdx}`);
+    const data = await res.json();
+    if (!data.success) {
+      _resetBatchCheckCommissionUI();
+      return;
+    }
+    const updates = Array.isArray(data.updates) ? data.updates : [];
+    if (updates.length > 0) {
+      updates.forEach((u) => {
+        if (u.ok) {
+          updateCommissionCellUI(u.id, u.has_commission_30d, u.commission_orders_30d);
+        }
+      });
+      _commCheckNextIdx = data.nextIndex || (_commCheckNextIdx + updates.length);
+      updateExportShopeeUsersPreview();
+    }
+
+    const total = Number(data.total || 0);
+    const done = Number(data.done || 0);
+    const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 100;
+    const progLabel = document.getElementById('exportSpUserProgressLabel');
+    const progPct = document.getElementById('exportSpUserProgressPct');
+    const progBar = document.getElementById('exportSpUserProgressBar');
+
+    if (progBar) progBar.style.width = `${pct}%`;
+    if (progPct) progPct.textContent = `${pct}%`;
+    if (progLabel) {
+      progLabel.textContent = data.running
+        ? `Đang KT Hoa hồng 30n: ${done}/${total} TK (Có HH: ${data.hasComm || 0}, Chưa HH: ${data.noComm || 0}, Lỗi: ${data.errors || 0})`
+        : `Hoàn tất KT HH 30n (${done}/${total}): 💰 ${data.hasComm || 0} TK đã ra HH · ⚪ ${data.noComm || 0} chưa HH · ❌ ${data.errors || 0} lỗi`;
+    }
+
+    if (data.running) {
+      _commCheckPollTimer = setTimeout(_pollBatchCheckCommission, 900);
+    } else {
+      _resetBatchCheckCommissionUI();
+      showToast(
+        `KT Hoa hồng 30 ngày xong: ${data.hasComm || 0} TK đã ra HH, ${data.noComm || 0} chưa có HH, ${data.errors || 0} lỗi`,
+        (data.hasComm || 0) > 0 ? 'success' : 'info'
+      );
+    }
+  } catch (_) {
+    _commCheckPollTimer = setTimeout(_pollBatchCheckCommission, 1500);
+  }
+}
+
+async function startBatchFetchShopeeUsers(btn) {
+  const countryEl = document.getElementById('exportShopeeUserCountry');
+  const formatEl = document.getElementById('exportSpUserFormat');
+  const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
+  const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
+  const onlyCommEl = document.getElementById('exportSpUserOnlyCommission');
+  const country = countryEl ? countryEl.value : 'all';
+  const format = formatEl ? formatEl.value : 'user';
+  const activeScope = activeRadio ? activeRadio.value : 'all';
+  const mcnScope = mcnRadio ? mcnRadio.value : 'all';
+  const onlyComm = Boolean(onlyCommEl && onlyCommEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, format, mcnScope, onlyComm);
+  const targetIds = info.missingIds.length > 0 ? info.missingIds : info.missingAnyIds;
+
+  if (targetIds.length === 0) {
+    showToast('Tất cả tài khoản trong bộ lọc đã có đủ User Shopee & Affiliate ID', 'info');
     return;
   }
 
@@ -1807,25 +2232,25 @@ async function startBatchFetchShopeeUsers(btn) {
   if (stopBtn) stopBtn.classList.remove('d-none');
   if (progWrap) progWrap.classList.remove('d-none');
   if (progBar) progBar.style.width = '5%';
-  if (progLabel) progLabel.textContent = `Đang khởi động lấy User Shopee cho ${info.missingIds.length} TK...`;
+  if (progLabel) progLabel.textContent = `Đang khởi động lấy User Shopee & Affiliate ID cho ${targetIds.length} TK...`;
   if (progPct) progPct.textContent = '0%';
 
   try {
     const res = await fetch('/api/users/batch-fetch-shopee-username', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ country, userIds: info.missingIds, onlyMissing: true })
+      body: JSON.stringify({ country, userIds: targetIds, onlyMissing: true, missingField: 'any' })
     });
     const json = await res.json();
     if (!json.success) {
-      showToast(json.error || 'Không khởi chạy được tiến trình lấy User Shopee', 'error');
+      showToast(json.error || 'Không khởi chạy được tiến trình lấy User & Affiliate ID', 'error');
       _resetBatchFetchShopeeUsersUI();
       return;
     }
     _exportSpUserNextIdx = 0;
     _pollBatchFetchShopeeUsers();
   } catch (err) {
-    showToast('Lỗi kết nối khi lấy User Shopee hàng loạt', 'error');
+    showToast('Lỗi kết nối khi lấy User Shopee & Affiliate ID hàng loạt', 'error');
     _resetBatchFetchShopeeUsersUI();
   }
 }
@@ -1847,7 +2272,7 @@ function _resetBatchFetchShopeeUsersUI() {
 async function stopBatchFetchShopeeUsers() {
   try {
     await fetch('/api/users/batch-fetch-shopee-username/stop', { method: 'POST' });
-    showToast('Đã gửi yêu cầu dừng lấy User Shopee', 'warning');
+    showToast('Đã gửi yêu cầu dừng', 'warning');
   } catch (e) {}
 }
 
@@ -1862,8 +2287,12 @@ async function _pollBatchFetchShopeeUsers() {
     const updates = Array.isArray(data.updates) ? data.updates : [];
     if (updates.length > 0) {
       updates.forEach((u) => {
-        if (u.ok && u.shopee_username) {
-          updateShopeeUsernameCellUI(u.id, u.shopee_username);
+        if (u.ok) {
+          if (u.shopee_username) updateShopeeUsernameCellUI(u.id, u.shopee_username);
+          if (u.affiliate_id) updateAffiliateIdCellUI(u.id, u.affiliate_id);
+          if (u.has_commission_30d !== undefined && u.has_commission_30d !== null) {
+            updateCommissionCellUI(u.id, u.has_commission_30d, u.commission_orders_30d);
+          }
         }
       });
       _exportSpUserNextIdx = data.nextIndex || (_exportSpUserNextIdx + updates.length);
@@ -1889,7 +2318,7 @@ async function _pollBatchFetchShopeeUsers() {
       _exportSpUserPollTimer = setTimeout(_pollBatchFetchShopeeUsers, 900);
     } else {
       _resetBatchFetchShopeeUsersUI();
-      showToast(`Đã lấy xong User Shopee: ${data.fetched || 0} thành công, ${data.errors || 0} lỗi`, data.fetched > 0 ? 'success' : 'warning');
+      showToast(`Đã lấy xong User & Affiliate ID: ${data.fetched || 0} thành công, ${data.errors || 0} lỗi`, data.fetched > 0 ? 'success' : 'warning');
     }
   } catch (err) {
     _exportSpUserPollTimer = setTimeout(_pollBatchFetchShopeeUsers, 1500);
@@ -1900,34 +2329,36 @@ async function copyExportedShopeeUsers() {
   const previewEl = document.getElementById('exportShopeeUsersPreview');
   const text = previewEl ? previewEl.value.trim() : '';
   if (!text) {
-    showToast('Chưa có User Shopee nào để copy', 'warning');
+    showToast('Chưa có dữ liệu nào để copy', 'warning');
     return;
   }
   const count = text.split('\n').filter(Boolean).length;
   const ok = await copyTextReliable(text);
   if (ok) {
-    showToast(`Đã copy ${count} User Shopee vào clipboard`, 'success');
+    showToast(`Đã copy ${count} dòng vào clipboard`, 'success');
   } else {
     previewEl.focus();
     previewEl.select();
     document.execCommand('copy');
-    showToast(`Đã copy ${count} User Shopee vào clipboard`, 'success');
+    showToast(`Đã copy ${count} dòng vào clipboard`, 'success');
   }
 }
 
 function downloadExportedShopeeUsers() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
+  const formatEl = document.getElementById('exportSpUserFormat');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
   const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
-  const includeLocalEl = document.getElementById('exportSpUserIncludeLocalName');
+  const onlyCommEl = document.getElementById('exportSpUserOnlyCommission');
   const country = countryEl ? countryEl.value : 'all';
+  const format = formatEl ? formatEl.value : 'user';
   const activeScope = activeRadio ? activeRadio.value : 'all';
   const mcnScope = mcnRadio ? mcnRadio.value : 'all';
-  const includeLocal = Boolean(includeLocalEl && includeLocalEl.checked);
-  const info = getExportShopeeUsersInfo(country, activeScope, includeLocal, mcnScope);
+  const onlyComm = Boolean(onlyCommEl && onlyCommEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, format, mcnScope, onlyComm);
 
   if (info.lines.length === 0) {
-    showToast('Không có User Shopee nào để xuất', 'warning');
+    showToast('Không có dữ liệu nào để xuất', 'warning');
     return;
   }
 
@@ -1936,23 +2367,26 @@ function downloadExportedShopeeUsers() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const suffixMcn = mcnScope === 'none' ? '_chua_mcn' : '';
+  const suffixComm = onlyComm ? '_co_hh30d' : '';
   a.href = url;
-  a.download = `shopee_users_${country}_${activeScope}${suffixMcn}_${info.lines.length}.txt`;
+  a.download = `shopee_${format}_${country}_${activeScope}${suffixMcn}${suffixComm}_${info.lines.length}.txt`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(`Đã xuất ${info.lines.length} User Shopee ra file .txt`, 'success');
+  showToast(`Đã xuất ${info.lines.length} dòng ra file .txt`, 'success');
 }
 
 function sendExportedShopeeUsersToCartCheck() {
   const countryEl = document.getElementById('exportShopeeUserCountry');
   const activeRadio = document.querySelector('input[name="exportShopeeUserActive"]:checked');
   const mcnRadio = document.querySelector('input[name="exportShopeeUserMcn"]:checked');
+  const onlyCommEl = document.getElementById('exportSpUserOnlyCommission');
   const country = countryEl ? countryEl.value : 'all';
   const activeScope = activeRadio ? activeRadio.value : 'all';
   const mcnScope = mcnRadio ? mcnRadio.value : 'all';
-  const info = getExportShopeeUsersInfo(country, activeScope, false, mcnScope);
+  const onlyComm = Boolean(onlyCommEl && onlyCommEl.checked);
+  const info = getExportShopeeUsersInfo(country, activeScope, 'user', mcnScope, onlyComm);
   if (info.rawShopeeUsers.length === 0) {
     showToast('Chưa có User Shopee nào để đưa sang Check giỏ', 'warning');
     return;

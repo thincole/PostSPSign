@@ -15,7 +15,11 @@ const MCN_COLUMNS = [
     { name: 'mcn_name', def: "TEXT DEFAULT ''" },
     { name: 'mcn_status', def: "TEXT DEFAULT ''" },
     { name: 'mcn_checked_at', def: 'INTEGER DEFAULT NULL' },
-    { name: 'shopee_username', def: "TEXT DEFAULT ''" }
+    { name: 'shopee_username', def: "TEXT DEFAULT ''" },
+    { name: 'affiliate_id', def: "TEXT DEFAULT ''" },
+    { name: 'has_commission_30d', def: 'INTEGER DEFAULT NULL' },
+    { name: 'commission_orders_30d', def: 'INTEGER DEFAULT NULL' },
+    { name: 'commission_checked_at', def: 'INTEGER DEFAULT NULL' }
 ];
 
 let mcnColumnsReadyPromise = null;
@@ -261,13 +265,49 @@ class User {
         });
     }
 
+    static updateAffiliateId(id, affiliateId) {
+        return new Promise((resolve, reject) => {
+            db.run(
+                'UPDATE users SET affiliate_id = ? WHERE id = ?',
+                [affiliateId || '', id],
+                (err) => {
+                    if (err) return reject(err);
+                    resolve();
+                }
+            );
+        });
+    }
+
+    static updateCommissionInfo(id, info = {}) {
+        return new Promise((resolve, reject) => {
+            db.run(
+                `UPDATE users
+                 SET has_commission_30d = ?, commission_orders_30d = ?, commission_checked_at = ?
+                 WHERE id = ?`,
+                [
+                    info.has_commission_30d === null || info.has_commission_30d === undefined
+                        ? null
+                        : (info.has_commission_30d ? 1 : 0),
+                    info.commission_orders_30d ?? null,
+                    info.commission_checked_at ?? Math.floor(Date.now() / 1000),
+                    id
+                ],
+                (err) => {
+                    if (err) return reject(err);
+                    resolve();
+                }
+            );
+        });
+    }
+
     static getForMcnCheck(userIds = []) {
         return new Promise((resolve, reject) => {
             const hasIds = Array.isArray(userIds) && userIds.length > 0;
             const placeholders = hasIds ? userIds.map(() => '?').join(',') : '';
             const sql = `
                 SELECT u.id, u.username, u.cookie, u.proxy, u.country, u.is_active,
-                       u.shopee_username,
+                       u.shopee_username, u.affiliate_id,
+                       u.has_commission_30d, u.commission_orders_30d, u.commission_checked_at,
                        u.mcn_end_at, u.mcn_days_left, u.mcn_name, u.mcn_status, u.mcn_checked_at,
                        MAX(t.proxy_host) AS thread_proxy_host,
                        MAX(t.proxy_port) AS thread_proxy_port,

@@ -10,6 +10,87 @@ const CONFIG_PATH = path.join(__dirname, "../database/country_import_config.json
 const DEFAULT_DB_LOOKUP_URL = process.env.DB_LOOKUP_URL || "https://db.aptm.io.vn/api/products/lookup";
 const DEFAULT_DB_LOOKUP_API_KEY = process.env.DB_LOOKUP_API_KEY || "shopee_secret_2026";
 const VIDEO_EXT_RE = /\.(mp4|mov|avi|mkv|webm|flv|m4v)$/i;
+const IGNORED_SUBDIR_NAMES = new Set([
+  "temp",
+  "tmp",
+  "trash",
+  "recycle",
+  "$recycle.bin",
+  "system volume information"
+]);
+
+function isIgnoredSubdir(name) {
+  const clean = String(name || "").trim();
+  if (!clean || clean.startsWith(".")) return true;
+  return IGNORED_SUBDIR_NAMES.has(clean.toLowerCase());
+}
+
+function getSubdirSortKey(name) {
+  const s = String(name || "").trim();
+  let m = s.match(/^(\d{1,2})[-_./](\d{1,2})[-_./](\d{4})$/);
+  if (m) {
+    return `0:${m[3]}${m[2].padStart(2, "0")}${m[1].padStart(2, "0")}`;
+  }
+  m = s.match(/^(\d{4})[-_./](\d{1,2})[-_./](\d{1,2})$/);
+  if (m) {
+    return `0:${m[1]}${m[2].padStart(2, "0")}${m[3].padStart(2, "0")}`;
+  }
+  return `1:${s.toLowerCase()}`;
+}
+
+function compareSubdirNames(a, b) {
+  const ka = getSubdirSortKey(a);
+  const kb = getSubdirSortKey(b);
+  if (ka !== kb) return ka < kb ? -1 : 1;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
+}
+
+function scanVideoFolderTree(rootDir, maxDepth = 4) {
+  let total = 0;
+  let videoCount = 0;
+  let subfolderCount = 0;
+  const sampleVideos = [];
+  const queue = [{ dir: rootDir, rel: "", depth: 0 }];
+
+  while (queue.length > 0) {
+    const { dir, rel, depth } = queue.shift();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      if (depth === 0) throw err;
+      continue;
+    }
+    const childDirs = [];
+    for (const ent of entries) {
+      if (ent.isDirectory()) {
+        if (depth < maxDepth && !isIgnoredSubdir(ent.name)) {
+          childDirs.push(ent.name);
+        }
+      } else if (ent.isFile()) {
+        total++;
+        if (VIDEO_EXT_RE.test(ent.name)) {
+          videoCount++;
+          if (sampleVideos.length < 50) {
+            sampleVideos.push(rel ? `${rel}/${ent.name}` : ent.name);
+          }
+        }
+      }
+    }
+    childDirs.sort(compareSubdirNames);
+    subfolderCount += childDirs.length;
+    for (let i = childDirs.length - 1; i >= 0; i--) {
+      const name = childDirs[i];
+      queue.unshift({
+        dir: path.join(dir, name),
+        rel: rel ? `${rel}/${name}` : name,
+        depth: depth + 1
+      });
+    }
+  }
+
+  return { total, videoCount, subfolderCount, videos: sampleVideos };
+}
 const MARKET_DOMAINS = {
   PH: "shopee.ph",
   VN: "shopee.vn",
@@ -27,7 +108,8 @@ const DEFAULT_HASHTAGS = {
   vn: "Gía siêu rẻ #LuotVuiMuaLien #shopeevideo #ShopeeCreator #hangmoive",
   ph: "#ShopeeFinds #ShopeeBudol #BudolFinds #ShopeeHaul #TikTokMadeMeBuyIt #AddToCartPH #CheckoutNa #SulitFinds #BestFindsPH #ShopeeSale #ShopeeDeals #ShopeeAffiliate #ShopeeVideo #OnlineShoppingPH",
   my: "#ShopeeAffiliate #LagiMurah #ShopeeVoucher #ShopeeDeals #ShopeeSale #ShopeePromo #Murah #Viral #Trending",
-  id: ""
+  id: "",
+  th: "#ShopeeVideo #ShopeeTH #รีวิวช้อปปี้ #ของดีบอกต่อ #ป้ายยา #ShopeeAffiliate #ถูกและดี"
 };
 
 async function downloadExcelFromDrive(url) {
@@ -345,7 +427,8 @@ function getImportConfigs() {
     countries: {
       vn: { videoFolder: "", driveLink: "", sheetName: "VN", maxVideosPerAccount: "80", isAigc: true, hashtag: DEFAULT_HASHTAGS.vn, minLinks: "2", dailyLimit: "0", accountMode: "auto", accountList: [] },
       ph: { videoFolder: "", driveLink: "", sheetName: "PH", maxVideosPerAccount: "50", isAigc: true, hashtag: DEFAULT_HASHTAGS.ph, minLinks: "2", dailyLimit: "0", accountMode: "auto", accountList: [] },
-      id: { videoFolder: "", driveLink: "", sheetName: "ID", maxVideosPerAccount: "50", isAigc: true, hashtag: DEFAULT_HASHTAGS.id, minLinks: "2", dailyLimit: "0", accountMode: "auto", accountList: [] }
+      id: { videoFolder: "", driveLink: "", sheetName: "ID", maxVideosPerAccount: "50", isAigc: true, hashtag: DEFAULT_HASHTAGS.id, minLinks: "2", dailyLimit: "0", accountMode: "auto", accountList: [] },
+      th: { videoFolder: "", driveLink: "", sheetName: "TH", maxVideosPerAccount: "50", isAigc: true, hashtag: DEFAULT_HASHTAGS.th, minLinks: "2", dailyLimit: "0", accountMode: "auto", accountList: [] }
     },
     general: {
       importMode: "smart_db",
@@ -624,6 +707,7 @@ async function _executeSmartImportUnlocked({
 
   // 0b. Check per-account daily limit quota (completed today + pending/uploading) before scanning DB
   const quotaMap = new Map();
+  const usedTodayMap = new Map();
   let cappedAccounts = 0;
   if (dailyLimitNum > 0) {
     const userIds = healthyTargetAccounts.map(u => u.id);
@@ -644,13 +728,16 @@ async function _executeSmartImportUnlocked({
     const statMap = new Map(todayRows.map(r => [r.user_id, { done: r.done_today || 0, pend: r.pend || 0 }]));
     for (const u of healthyTargetAccounts) {
       const st = statMap.get(u.id) || { done: 0, pend: 0 };
-      const remaining = Math.max(0, dailyLimitNum - st.done - st.pend);
+      const usedToday = st.done + st.pend;
+      usedTodayMap.set(u.id, usedToday);
+      const remaining = Math.max(0, dailyLimitNum - usedToday);
       const q = limit > 0 ? Math.min(limit, remaining) : remaining;
       quotaMap.set(u.id, q);
       if (q === 0) cappedAccounts++;
     }
   } else {
     for (const u of healthyTargetAccounts) {
+      usedTodayMap.set(u.id, 0);
       quotaMap.set(u.id, limit > 0 ? limit : Number.MAX_SAFE_INTEGER);
     }
   }
@@ -670,19 +757,7 @@ async function _executeSmartImportUnlocked({
     };
   }
 
-  // 1. Scan folder for video files and extract item_id
-  let dirFiles = [];
-  try {
-    dirFiles = fs.readdirSync(videoFolder);
-  } catch (err) {
-    return { success: false, message: `Không đọc được folder video: ${err.message}`, imported: 0 };
-  }
-  const videoFiles = dirFiles.filter(f => VIDEO_EXT_RE.test(f));
-  if (videoFiles.length === 0) {
-    return { success: false, message: `Không tìm thấy file video nào trong ${videoFolder}`, imported: 0 };
-  }
-
-  // 2. Pre-deduplicate against existing pending / uploading / completed tasks BEFORE querying DB
+  // 1. Pre-load existing pending / uploading / completed tasks BEFORE scanning folders & querying DB
   const existingTasks = await new Promise((resolve) => {
     dbConnDedup.all(
       "SELECT LOWER(video_filename) as fn, LOWER(video_path) as vp FROM video_tasks WHERE status IN ('pending', 'uploading', 'completed')",
@@ -697,38 +772,177 @@ async function _executeSmartImportUnlocked({
     if (et.fn) existingFnSet.add(et.fn);
   }
 
+  // 2 & 3. Lazy folder-by-folder scan (including subfolders, skipping temp, oldest date first)
+  //        + chunked lookup via db.aptm.io.vn API, stopping immediately once targetTotal is filled
+  const lookupUrl = savedCfg.general?.dbLookupUrl || DEFAULT_DB_LOOKUP_URL;
+  const apiKey = savedCfg.general?.dbLookupApiKey || DEFAULT_DB_LOOKUP_API_KEY;
+  const hasFiniteTotal = eligibleAccounts.every(u => quotaMap.get(u.id) < Number.MAX_SAFE_INTEGER);
+  const targetTotal = hasFiniteTotal
+    ? eligibleAccounts.reduce((s, u) => s + (quotaMap.get(u.id) || 0), 0)
+    : Number.MAX_SAFE_INTEGER;
+  const CHUNK_SIZE = 5000;
+  const MAX_SUBDIR_DEPTH = 4;
+
+  let totalFilesInFolder = 0;
+  let foldersScanned = 0;
   let skippedNoItemId = 0;
   let skippedDuplicate = 0;
   let skippedDupItemInFolder = 0;
-  const candidates = [];
+  let scannedIds = 0;
+  let notFoundInDb = 0;
+  let belowMinLinks = 0;
+  let earlyStopped = false;
   const seenItemIdsInFolder = new Set();
+  const selectedVideos = [];
+  const pendingChunk = [];
 
-  for (const filename of videoFiles) {
-    const fullPath = path.join(videoFolder, filename);
-    if (existingPathSet.has(fullPath.toLowerCase()) || existingFnSet.has(filename.toLowerCase())) {
-      skippedDuplicate++;
+  const flushPendingChunk = async () => {
+    while (pendingChunk.length > 0 && selectedVideos.length < targetTotal) {
+      const chunk = pendingChunk.splice(0, CHUNK_SIZE);
+      const chunkIds = chunk.map(c => c.itemId);
+      scannedIds += chunk.length;
+
+      let items = [];
+      let lastErr = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await axios.post(
+            lookupUrl,
+            { item_ids: chunkIds, market },
+            {
+              headers: {
+                "Content-Type": "application/json",
+                "x-api-key": apiKey
+              },
+              timeout: 60000,
+              proxy: false
+            }
+          );
+          if (!res.data || !res.data.success) {
+            throw new Error(res.data?.error || "DB API trả về lỗi");
+          }
+          items = res.data.items || [];
+          lastErr = null;
+          break;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) await new Promise(r => setTimeout(r, 1200));
+        }
+      }
+      if (lastErr) {
+        throw new Error(`Không tra cứu được DB sản phẩm (${lookupUrl}): ${lastErr.message}`);
+      }
+
+      const dbMap = new Map();
+      for (const it of items) {
+        const idNum = Number(it.item_id);
+        if (Number.isSafeInteger(idNum)) {
+          dbMap.set(idNum, it);
+        }
+      }
+
+      for (const cand of chunk) {
+        const it = dbMap.get(cand.itemId);
+        if (!it) {
+          notFoundInDb++;
+          continue;
+        }
+        const links = extractDedupedLinksFromItem(it, market, minLinksNum);
+        if (links.length < minLinksNum) {
+          belowMinLinks++;
+          continue;
+        }
+        selectedVideos.push({
+          ...cand,
+          links
+        });
+        if (selectedVideos.length >= targetTotal) {
+          earlyStopped = true;
+          break;
+        }
+      }
+    }
+  };
+
+  const folderQueue = [{ dir: videoFolder, depth: 0 }];
+  while (folderQueue.length > 0 && selectedVideos.length < targetTotal) {
+    const { dir: curDir, depth } = folderQueue.shift();
+    let entries;
+    try {
+      entries = fs.readdirSync(curDir, { withFileTypes: true });
+    } catch (err) {
+      if (depth === 0) {
+        return { success: false, message: `Không đọc được folder video: ${err.message}`, imported: 0 };
+      }
       continue;
     }
-    const itemId = extractItemIdFromFilename(filename);
-    if (!itemId) {
-      skippedNoItemId++;
-      continue;
+    foldersScanned++;
+
+    const childDirs = [];
+    const curVideoFiles = [];
+    for (const ent of entries) {
+      if (ent.isDirectory()) {
+        if (depth < MAX_SUBDIR_DEPTH && !isIgnoredSubdir(ent.name)) {
+          childDirs.push(ent.name);
+        }
+      } else if (ent.isFile() && VIDEO_EXT_RE.test(ent.name)) {
+        curVideoFiles.push(ent.name);
+      }
     }
-    if (seenItemIdsInFolder.has(itemId)) {
-      skippedDupItemInFolder++;
-      continue;
+
+    childDirs.sort(compareSubdirNames);
+    for (let i = childDirs.length - 1; i >= 0; i--) {
+      folderQueue.unshift({ dir: path.join(curDir, childDirs[i]), depth: depth + 1 });
     }
-    seenItemIdsInFolder.add(itemId);
-    candidates.push({ filename, fullPath, itemId });
+
+    for (const filename of curVideoFiles) {
+      totalFilesInFolder++;
+      const fullPath = path.join(curDir, filename);
+      if (existingPathSet.has(fullPath.toLowerCase()) || existingFnSet.has(filename.toLowerCase())) {
+        skippedDuplicate++;
+        continue;
+      }
+      const itemId = extractItemIdFromFilename(filename);
+      if (!itemId) {
+        skippedNoItemId++;
+        continue;
+      }
+      if (seenItemIdsInFolder.has(itemId)) {
+        skippedDupItemInFolder++;
+        continue;
+      }
+      seenItemIdsInFolder.add(itemId);
+      pendingChunk.push({ filename, fullPath, itemId });
+
+      if (pendingChunk.length >= CHUNK_SIZE) {
+        await flushPendingChunk();
+        if (selectedVideos.length >= targetTotal) {
+          earlyStopped = true;
+          break;
+        }
+      }
+    }
   }
 
-  if (candidates.length === 0) {
+  if (pendingChunk.length > 0 && selectedVideos.length < targetTotal) {
+    await flushPendingChunk();
+  }
+  if (folderQueue.length > 0 && selectedVideos.length >= targetTotal) {
+    earlyStopped = true;
+  }
+
+  if (totalFilesInFolder === 0) {
+    return { success: false, message: `Không tìm thấy file video nào trong ${videoFolder}`, imported: 0 };
+  }
+
+  if (scannedIds === 0) {
     return {
       success: false,
-      message: `Không còn video mới để nạp. Tổng ${videoFiles.length} video trong folder (đã pending/post: ${skippedDuplicate}, không có ItemID: ${skippedNoItemId}).`,
+      message: `Không còn video mới để nạp. Tổng ${totalFilesInFolder} video trong folder (đã pending/post: ${skippedDuplicate}, không có ItemID: ${skippedNoItemId}).`,
       imported: 0,
       summary: {
-        totalFilesInFolder: videoFiles.length,
+        totalFilesInFolder,
+        foldersScanned,
         skippedDuplicate,
         skippedNoItemId,
         skippedDupItemInFolder,
@@ -737,96 +951,14 @@ async function _executeSmartImportUnlocked({
     };
   }
 
-  // 3. Batch lookup via db.aptm.io.vn API, stopping early once targetTotal is filled
-  const lookupUrl = savedCfg.general?.dbLookupUrl || DEFAULT_DB_LOOKUP_URL;
-  const apiKey = savedCfg.general?.dbLookupApiKey || DEFAULT_DB_LOOKUP_API_KEY;
-  const hasFiniteTotal = eligibleAccounts.every(u => quotaMap.get(u.id) < Number.MAX_SAFE_INTEGER);
-  const targetTotal = hasFiniteTotal
-    ? eligibleAccounts.reduce((s, u) => s + (quotaMap.get(u.id) || 0), 0)
-    : candidates.length;
-  const CHUNK_SIZE = 5000;
-
-  let scannedIds = 0;
-  let notFoundInDb = 0;
-  let belowMinLinks = 0;
-  let earlyStopped = false;
-  const selectedVideos = [];
-
-  for (let offset = 0; offset < candidates.length; offset += CHUNK_SIZE) {
-    const chunk = candidates.slice(offset, offset + CHUNK_SIZE);
-    const chunkIds = chunk.map(c => c.itemId);
-    scannedIds += chunk.length;
-
-    let items = [];
-    let lastErr = null;
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        const res = await axios.post(
-          lookupUrl,
-          { item_ids: chunkIds, market },
-          {
-            headers: {
-              "Content-Type": "application/json",
-              "x-api-key": apiKey
-            },
-            timeout: 60000,
-            proxy: false
-          }
-        );
-        if (!res.data || !res.data.success) {
-          throw new Error(res.data?.error || "DB API trả về lỗi");
-        }
-        items = res.data.items || [];
-        lastErr = null;
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (attempt < 2) await new Promise(r => setTimeout(r, 1200));
-      }
-    }
-    if (lastErr) {
-      throw new Error(`Không tra cứu được DB sản phẩm (${lookupUrl}): ${lastErr.message}`);
-    }
-
-    const dbMap = new Map();
-    for (const it of items) {
-      const idNum = Number(it.item_id);
-      if (Number.isSafeInteger(idNum)) {
-        dbMap.set(idNum, it);
-      }
-    }
-
-    for (const cand of chunk) {
-      const it = dbMap.get(cand.itemId);
-      if (!it) {
-        notFoundInDb++;
-        continue;
-      }
-      const links = extractDedupedLinksFromItem(it, market, minLinksNum);
-      if (links.length < minLinksNum) {
-        belowMinLinks++;
-        continue;
-      }
-      selectedVideos.push({
-        ...cand,
-        links
-      });
-      if (selectedVideos.length >= targetTotal) {
-        earlyStopped = offset + CHUNK_SIZE < candidates.length;
-        break;
-      }
-    }
-
-    if (selectedVideos.length >= targetTotal) break;
-  }
-
   if (selectedVideos.length === 0) {
     return {
       success: false,
       message: `Không có video nào đạt >= ${minLinksNum} link [${market}]. Quét ${scannedIds.toLocaleString()} ID mới (không có DB: ${notFoundInDb.toLocaleString()}, dưới ${minLinksNum} link: ${belowMinLinks.toLocaleString()}, đã pending/post: ${skippedDuplicate.toLocaleString()}).`,
       imported: 0,
       summary: {
-        totalFilesInFolder: videoFiles.length,
+        totalFilesInFolder,
+        foldersScanned,
         skippedDuplicate,
         skippedNoItemId,
         scannedIds,
@@ -840,24 +972,26 @@ async function _executeSmartImportUnlocked({
     };
   }
 
-  // 4. Balanced round-robin distribution respecting each account's remaining daily quota
+  // 4. Water-filling balanced distribution: always prioritize accounts with the fewest videos today
+  //    so incremental top-up waves keep every account within ±1 video until hitting daily quota
   const validTasks = [];
   const assignedCount = new Map();
-  let rrIdx = 0;
   for (let i = 0; i < selectedVideos.length; i++) {
     let pickedUser = null;
-    for (let tries = 0; tries < eligibleAccounts.length; tries++) {
-      const candidateUser = eligibleAccounts[(rrIdx + tries) % eligibleAccounts.length];
+    let bestLoad = Infinity;
+    for (let j = 0; j < eligibleAccounts.length; j++) {
+      const candidateUser = eligibleAccounts[j];
       const cur = assignedCount.get(candidateUser.id) || 0;
       const cap = quotaMap.get(candidateUser.id) || 0;
-      if (cur < cap) {
+      if (cur >= cap) continue;
+      const load = (usedTodayMap.get(candidateUser.id) || 0) + cur;
+      if (load < bestLoad) {
+        bestLoad = load;
         pickedUser = candidateUser;
-        rrIdx = (rrIdx + tries + 1) % eligibleAccounts.length;
-        assignedCount.set(candidateUser.id, cur + 1);
-        break;
       }
     }
     if (!pickedUser) break;
+    assignedCount.set(pickedUser.id, (assignedCount.get(pickedUser.id) || 0) + 1);
     const v = selectedVideos[i];
     validTasks.push({
       index: i + 1,
@@ -896,7 +1030,8 @@ async function _executeSmartImportUnlocked({
     threadsExisted: threadResults.filter(r => r.status === "exists").length,
     autoStarted: autoStart,
     summary: {
-      totalFilesInFolder: videoFiles.length,
+      totalFilesInFolder,
+      foldersScanned,
       skippedDuplicate,
       skippedNoItemId,
       skippedDupItemInFolder,
@@ -1074,5 +1209,6 @@ module.exports = {
   invalidateDailyLimitCache,
   getImportConfigs,
   saveImportConfig,
+  scanVideoFolderTree,
   downloadExcelFromDrive
 };

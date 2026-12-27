@@ -17,13 +17,13 @@ router.post("/scan-folder", (req, res) => {
     return res.json({ success: false, error: "Chưa nhập folder" });
   }
   try {
-    const files = fs.readdirSync(folderPath);
-    const videos = files.filter(f => /\.(mp4|mov|avi|mkv|webm|flv|m4v)$/i.test(f));
+    const scan = importService.scanVideoFolderTree(folderPath);
     res.json({
       success: true,
-      total: files.length,
-      videoCount: videos.length,
-      videos: videos.slice(0, 50),
+      total: scan.total,
+      videoCount: scan.videoCount,
+      subfolderCount: scan.subfolderCount,
+      videos: scan.videos,
     });
   } catch (err) {
     res.json({ success: false, error: "Folder không tồn tại hoặc không đọc được" });

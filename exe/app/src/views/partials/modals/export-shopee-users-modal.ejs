@@ -2,7 +2,7 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="bi bi-person-lines-fill me-2 text-info"></i>Xuất User (Username Tài Khoản Shopee)</h5>
+                <h5 class="modal-title"><i class="bi bi-person-lines-fill me-2 text-info"></i>Xuất User Shopee &amp; Affiliate ID</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -24,8 +24,19 @@
                         </select>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label fw-semibold d-block">Trạng thái kích hoạt</label>
-                        <div class="d-flex gap-3 flex-wrap pt-1">
+                        <label class="form-label fw-semibold" for="exportSpUserFormat">Định dạng xuất</label>
+                        <select class="form-select form-select-sm" id="exportSpUserFormat" onchange="updateExportShopeeUsersPreview()">
+                            <option value="user">Chỉ User Shopee (vd: johnalcantara84)</option>
+                            <option value="affiliate_id">Chỉ Affiliate ID (vd: 13351090634)</option>
+                            <option value="user_aff">User Shopee | Affiliate ID</option>
+                            <option value="local_user">Tên QL | User Shopee</option>
+                            <option value="local_aff">Tên QL | Affiliate ID</option>
+                            <option value="local_user_aff">Tên QL | User Shopee | Affiliate ID</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold d-block mb-1">Trạng thái kích hoạt</label>
+                        <div class="d-flex gap-3 flex-wrap">
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="exportShopeeUserActive" id="exportSpUserActiveAll" value="all" checked onchange="updateExportShopeeUsersPreview()">
                                 <label class="form-check-label" for="exportSpUserActiveAll">Tất cả</label>
@@ -40,7 +51,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-12">
+                    <div class="col-md-6">
                         <label class="form-label fw-semibold d-block mb-1">Trạng thái MCN</label>
                         <div class="d-flex gap-3 flex-wrap">
                             <div class="form-check">
@@ -53,20 +64,35 @@
                             </div>
                         </div>
                     </div>
+                    <div class="col-12">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded border bg-success-subtle border-success-subtle">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="exportSpUserOnlyCommission" onchange="updateExportShopeeUsersPreview()">
+                                <label class="form-check-label fw-semibold text-success-emphasis" for="exportSpUserOnlyCommission">
+                                    💰 Đã ra hoa hồng (trong 30 ngày gần đây)
+                                </label>
+                                <span class="small text-muted ms-2" id="exportSpUserCommSummary"></span>
+                            </div>
+                            <div class="d-flex gap-2 align-items-center">
+                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btnBatchCheckCommission" onclick="startBatchCheckCommission(this)">
+                                    <i class="bi bi-cash-coin me-1"></i>KT Hoa hồng 30 ngày
+                                </button>
+                                <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btnStopBatchCheckCommission" onclick="stopBatchCheckCommission()">
+                                    <i class="bi bi-stop-circle me-1"></i>Dừng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 rounded border bg-light mb-3">
                     <div class="small">
-                        <span class="fw-semibold" id="exportSpUserSummaryText">Đã có User Shopee: 0 / 0 TK</span>
+                        <span class="fw-semibold" id="exportSpUserSummaryText">User Shopee: 0/0 · Affiliate ID: 0/0</span>
                         <span class="text-muted ms-2" id="exportSpUserMissingHint"></span>
                     </div>
                     <div class="d-flex gap-2 align-items-center">
-                        <div class="form-check form-check-inline mb-0 small">
-                            <input class="form-check-input" type="checkbox" id="exportSpUserIncludeLocalName" onchange="updateExportShopeeUsersPreview()">
-                            <label class="form-check-label" for="exportSpUserIncludeLocalName">Kèm tên QL (Tên|User)</label>
-                        </div>
                         <button type="button" class="btn btn-primary btn-sm" id="btnBatchFetchShopeeUsers" onclick="startBatchFetchShopeeUsers(this)">
-                            <i class="bi bi-cloud-download me-1"></i>Lấy User Shopee còn thiếu
+                            <i class="bi bi-cloud-download me-1"></i>Lấy User &amp; Aff ID còn thiếu
                         </button>
                         <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btnStopBatchFetchShopeeUsers" onclick="stopBatchFetchShopeeUsers()">
                             <i class="bi bi-stop-circle me-1"></i>Dừng
@@ -76,7 +102,7 @@
 
                 <div class="mb-3 d-none" id="exportSpUserProgressWrap">
                     <div class="d-flex justify-content-between small text-muted mb-1">
-                        <span id="exportSpUserProgressLabel">Đang lấy User Shopee...</span>
+                        <span id="exportSpUserProgressLabel">Đang lấy User Shopee &amp; Affiliate ID...</span>
                         <span id="exportSpUserProgressPct">0%</span>
                     </div>
                     <div class="progress" style="height: 7px;">
@@ -85,11 +111,11 @@
                 </div>
 
                 <div class="mb-1 d-flex justify-content-between align-items-center">
-                    <label class="form-label fw-semibold mb-0" for="exportShopeeUsersPreview">Xem trước (mỗi User Shopee 1 dòng)</label>
-                    <span class="badge bg-info text-dark" id="exportShopeeUsersCountBadge">0 User Shopee</span>
+                    <label class="form-label fw-semibold mb-0" for="exportShopeeUsersPreview" id="exportShopeeUsersPreviewLabel">Xem trước (mỗi dòng 1 tài khoản)</label>
+                    <span class="badge bg-info text-dark" id="exportShopeeUsersCountBadge">0 dòng</span>
                 </div>
                 <textarea class="form-control form-control-sm font-monospace" id="exportShopeeUsersPreview" rows="10" readonly
-                    placeholder="Chưa có User Shopee nào khớp bộ lọc — bấm 'Lấy User Shopee còn thiếu' để tự động lấy từ cookie..."
+                    placeholder="Chưa có dữ liệu khớp bộ lọc — bấm 'Lấy User &amp; Aff ID còn thiếu' để tự động lấy từ cookie..."
                     style="font-size:0.82rem; background:#f8f9fa; resize:vertical;"></textarea>
             </div>
             <div class="modal-footer justify-content-between flex-wrap gap-2">

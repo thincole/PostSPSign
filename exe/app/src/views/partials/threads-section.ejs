@@ -153,7 +153,7 @@
         </div>
 
         <!-- Indonesia Row -->
-        <div class="row g-2 mb-3 align-items-center country-import-row" data-country="id">
+        <div class="row g-2 mb-2 align-items-center country-import-row" data-country="id">
             <div class="col-md-1 d-flex align-items-center gap-2 fw-semibold">
                 <span class="fs-5">🇮🇩</span> ID
             </div>
@@ -191,6 +191,49 @@
                 </button>
                 <button class="btn btn-success btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('id', this)">
                     <i class="bi bi-play-fill"></i> Thêm ID
+                </button>
+            </div>
+        </div>
+
+        <!-- Thailand Row -->
+        <div class="row g-2 mb-3 align-items-center country-import-row" data-country="th">
+            <div class="col-md-1 d-flex align-items-center gap-2 fw-semibold">
+                <span class="fs-5">🇹🇭</span> TH
+            </div>
+            <div class="col-md-3">
+                <div class="input-group input-group-sm">
+                    <input type="text" class="form-control video-folder-input" placeholder="Ví dụ: D:\TH">
+                    <button class="btn btn-outline-primary" type="button" onclick="scanCountryFolder(this)">
+                        <i class="bi bi-folder-check"></i> Kiểm tra
+                    </button>
+                </div>
+                <div class="video-folder-info mt-1 small text-muted" style="min-height:15px;"></div>
+            </div>
+            <div class="col-md-2 sheet-only d-none">
+                <input type="text" class="form-control form-control-sm sheet-link-input" placeholder="Nhập Link Google Sheet...">
+            </div>
+            <div class="col-md-1 sheet-only d-none">
+                <input type="text" class="form-control form-control-sm sheet-name-input" value="TH" placeholder="Sheet">
+            </div>
+            <div class="col-md-2 smart-only">
+                <input type="text" class="form-control form-control-sm hashtag-input" placeholder="Hashtag cố định TH...">
+            </div>
+            <div class="col-md-2 quota-col d-flex gap-1">
+                <input type="number" class="form-control form-control-sm min-links-input smart-only px-1 text-center" min="1" max="6" value="2" title="Số link tối thiểu trong DB (1–6)" placeholder="≥">
+                <input type="number" class="form-control form-control-sm max-videos-input px-1 text-center" min="1" value="50" title="Số video nạp mỗi lần bấm (Video/Acc)" placeholder="Vid">
+                <input type="number" class="form-control form-control-sm daily-limit-input smart-only px-1 text-center" min="0" value="0" title="Khóa tối đa video/ngày mỗi acc (0 = không giới hạn). Đạt mức sẽ tự nghỉ đến 00:05 ngày mai." placeholder="0=∞">
+            </div>
+            <div class="col-md-1 text-center">
+                <div class="form-check form-switch d-flex justify-content-center mb-0">
+                    <input class="form-check-input aigc-switch" type="checkbox" checked title="Video AI (AIGC)">
+                </div>
+            </div>
+            <div class="col-md-3 d-flex gap-1">
+                <button class="btn btn-outline-primary btn-sm smart-only text-nowrap btn-row-accounts" type="button" onclick="openRowAccountsModal('th', this)" title="Cấu hình danh sách tài khoản nạp trực tiếp">
+                    <i class="bi bi-people-fill"></i> <span class="acc-count-label">Auto</span>
+                </button>
+                <button class="btn btn-success btn-sm flex-grow-1 fw-bold btn-single-import" type="button" onclick="startSingleCountryImport('th', this)">
+                    <i class="bi bi-play-fill"></i> Thêm TH
                 </button>
             </div>
         </div>

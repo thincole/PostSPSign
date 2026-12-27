@@ -508,8 +508,19 @@ const initJobs = () => {
                 return;
               }
               const errMsgLower = errMsg.toLowerCase();
+              const isPhoneInAppProxyHint =
+                errMsg.includes('407') ||
+                errMsgLower.includes('proxy') ||
+                errMsgLower.includes('failed to connect') ||
+                errMsgLower.includes('unable to resolve host') ||
+                errMsgLower.includes('sockettimeoutexception') ||
+                errMsgLower.includes('connection reset') ||
+                errMsgLower.includes('connect: 503');
               const isPhoneGatewayErr =
                 errMsg.includes('PhoneSign Gateway') ||
+                errMsg.includes('ENOSPC') ||
+                errMsgLower.includes('no space left on device') ||
+                (errMsg.includes('Phone Sign In-App') && !isPhoneInAppProxyHint) ||
                 errMsg.includes('hàng đợi') ||
                 errMsg.includes('300000ms') ||
                 errMsg.includes('265000ms') ||
@@ -667,6 +678,71 @@ const initJobs = () => {
     } catch (e) {
       scheduledRunning = false;
       console.error('[cron] Error in daily scheduled run:', e);
+    }
+  });
+
+  // Tự động quét bù Smart DB mỗi 15 phút cho các nhóm chưa đủ định mức ngày (ví dụ MY có video mới đẻ ra -> tự nạp bù tới đủ 28/acc, giữ nguyên minLinks)
+  let topupRunning = false;
+  cron.schedule('*/15 * * * *', async () => {
+    if (scheduledRunning || topupRunning) return;
+    try {
+      const resetTime = String((await Config.getRunningTimeAgain()) || '').trim();
+      const nowDt = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const currentTime = `${pad(nowDt.getHours())}:${pad(nowDt.getMinutes())}`;
+      // Chỉ quét bù trong ngày (00:15 -> 22:45), tránh chạy sớm vào khung 23:00-00:09 trước giờ hẹn chính 00:05
+      if (nowDt.getHours() === 23 || (nowDt.getHours() === 0 && nowDt.getMinutes() < 10)) return;
+      if (resetTime && currentTime === resetTime) return;
+
+      const cfg = importService.getImportConfigs();
+      if (cfg?.general?.importMode === 'sheet') return;
+
+      topupRunning = true;
+      try {
+        const delayMin = cfg?.general?.delayMin || '140';
+        const delayMax = cfg?.general?.delayMax || '195';
+        for (const [rowKey, rowCfg] of Object.entries(cfg?.countries || {})) {
+          const videoFolder = String(rowCfg?.videoFolder || '').trim();
+          const country = rowKey.startsWith('custom')
+            ? String(rowCfg?.customCode || '').trim().toLowerCase()
+            : rowKey.trim().toLowerCase();
+          if (!videoFolder || !country) continue;
+
+          const maxPerAcc = Math.max(0, parseInt(rowCfg?.maxVideosPerAccount, 10) || 0);
+          const dailyLim = Math.max(0, parseInt(rowCfg?.dailyLimit, 10) || 0);
+          const effectiveTarget = (maxPerAcc > 0 && dailyLim > 0)
+            ? Math.min(maxPerAcc, dailyLim)
+            : dailyLim;
+          if (effectiveTarget <= 0) continue;
+
+          try {
+            const out = await importService.executeSmartImport({
+              rowKey,
+              videoFolder,
+              delayMin,
+              delayMax,
+              country,
+              autoStart: true,
+              maxVideosPerAccount: String(effectiveTarget),
+              minLinks: rowCfg?.minLinks || '2',
+              dailyLimit: String(effectiveTarget),
+              hashtag: rowCfg?.hashtag !== undefined ? String(rowCfg.hashtag) : undefined,
+              accountMode: rowCfg?.accountMode || 'auto',
+              accountList: Array.isArray(rowCfg?.accountList) ? rowCfg.accountList : []
+            });
+            if (out?.imported > 0) {
+              console.log(`🔄 [Auto-Topup 15p] [${rowKey}/${country.toUpperCase()}] ${out.message}`);
+            }
+          } catch (rowErr) {
+            console.error(`🔄 [Auto-Topup 15p] Lỗi [${rowKey}/${country}]:`, rowErr.message);
+          }
+        }
+      } finally {
+        topupRunning = false;
+      }
+    } catch (e) {
+      topupRunning = false;
+      console.error('[cron] Error in 15-min auto-topup:', e);
     }
   });
 };

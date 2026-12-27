@@ -21,7 +21,7 @@
       "dailyLimit": "50"
     },
     "ph": {
-      "videoFolder": "D:\\PH\\06-12-2026",
+      "videoFolder": "D:\\PH\\08-12-2026",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "PH",
       "maxVideosPerAccount": "58",
@@ -289,7 +289,7 @@
       "dailyLimit": "0"
     },
     "custom": {
-      "videoFolder": "D:\\MY\\08-12-2026",
+      "videoFolder": "D:\\MY",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "MY",
       "maxVideosPerAccount": "28",
@@ -450,7 +450,7 @@
       "dailyLimit": "28"
     },
     "custom2": {
-      "videoFolder": "D:\\PH\\07-12-2026",
+      "videoFolder": "D:\\PH_V2",
       "driveLink": "https://docs.google.com/spreadsheets/d/18OE86tzWPeKp3xlSYscmJFEQC87ZBuBwgTF8HOz8e1w/edit?gid=623566425#gid=623566425",
       "sheetName": "PHmoi",
       "maxVideosPerAccount": "20",
@@ -705,6 +705,18 @@
         "PH1003"
       ],
       "dailyLimit": "30"
+    },
+    "th": {
+      "videoFolder": "",
+      "driveLink": "",
+      "sheetName": "TH",
+      "maxVideosPerAccount": "50",
+      "isAigc": true,
+      "hashtag": "#ShopeeVideo #ShopeeTH #รีวิวช้อปปี้ #ของดีบอกต่อ #ป้ายยา #ShopeeAffiliate #ถูกและดี",
+      "minLinks": "2",
+      "dailyLimit": "0",
+      "accountMode": "auto",
+      "accountList": []
     }
   },
   "general": {

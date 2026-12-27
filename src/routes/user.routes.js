@@ -531,7 +531,7 @@ router.post('/:id/check-mcn', async (req, res) => {
   }
 });
 
-// POST /:id/fetch-shopee-username (Lấy username Shopee thật từ API & lưu DB)
+// POST /:id/fetch-shopee-username (Lấy username Shopee & Affiliate ID từ API & lưu DB)
 router.post('/:id/fetch-shopee-username', async (req, res) => {
   try {
     const mcnService = require('../services/mcn.service');
@@ -543,14 +543,27 @@ router.post('/:id/fetch-shopee-username', async (req, res) => {
   }
 });
 
-// POST /batch-fetch-shopee-username (Lấy hàng loạt User Shopee còn thiếu theo quốc gia)
+// POST /:id/fetch-affiliate-id (Lấy Affiliate ID Shopee từ API & lưu DB)
+router.post('/:id/fetch-affiliate-id', async (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const data = await mcnService.fetchAffiliateIdById(req.params.id);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Fetch Affiliate ID error:', err);
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /batch-fetch-shopee-username (Lấy hàng loạt User Shopee & Affiliate ID còn thiếu theo quốc gia)
 router.post('/batch-fetch-shopee-username', async (req, res) => {
   try {
     const mcnService = require('../services/mcn.service');
     const country = req.body?.country || 'all';
     const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
     const onlyMissing = req.body?.onlyMissing !== false;
-    const status = await mcnService.startBatchFetchShopeeUsernames({ country, userIds, onlyMissing });
+    const missingField = req.body?.missingField || 'any';
+    const status = await mcnService.startBatchFetchShopeeUsernames({ country, userIds, onlyMissing, missingField });
     res.json({ success: true, ...status });
   } catch (err) {
     console.error('Batch fetch Shopee username error:', err);
@@ -574,6 +587,42 @@ router.post('/batch-fetch-shopee-username/stop', (req, res) => {
   try {
     const mcnService = require('../services/mcn.service');
     res.json({ success: true, ...mcnService.stopBatchFetchShopeeUsernames() });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /batch-check-commission (Kiểm tra hoa hồng 30 ngày gần đây hàng loạt)
+router.post('/batch-check-commission', async (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const country = req.body?.country || 'all';
+    const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
+    const onlyUnchecked = Boolean(req.body?.onlyUnchecked);
+    const status = await mcnService.startBatchCheckCommission({ country, userIds, onlyUnchecked });
+    res.json({ success: true, ...status });
+  } catch (err) {
+    console.error('Batch check commission error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /batch-check-commission/status
+router.get('/batch-check-commission/status', (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const since = parseInt(req.query.since || '0', 10) || 0;
+    res.json({ success: true, ...mcnService.getCommissionBatchStatus(since) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /batch-check-commission/stop
+router.post('/batch-check-commission/stop', (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    res.json({ success: true, ...mcnService.stopBatchCheckCommission() });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

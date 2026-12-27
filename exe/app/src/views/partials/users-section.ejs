@@ -27,8 +27,8 @@
             title="Xuất danh sách định dạng tên|cookie (mỗi dòng 1 tài khoản) theo thị trường và trạng thái kích hoạt"><i
                 class="bi bi-file-earmark-code me-1"></i>Xuất Tên|Cookie</button>
         <button class="btn btn-outline-info text-dark btn-sm fw-semibold" id="btnExportShopeeUsers" onclick="showExportShopeeUsersModal()"
-            title="Xuất danh sách User Shopee (username tài khoản Shopee) theo quốc gia, hỗ trợ lấy tự động các TK còn thiếu"><i
-                class="bi bi-person-lines-fill me-1"></i>Xuất User</button>
+            title="Xuất danh sách User Shopee &amp; Affiliate ID theo quốc gia, hỗ trợ lấy tự động các TK còn thiếu"><i
+                class="bi bi-person-lines-fill me-1"></i>Xuất User / Aff ID</button>
         <button class="btn btn-outline-success btn-sm fw-semibold" id="btnRenameUsers" onclick="showRenameUsersModal()"
             title="Đổi Nickname (tên bản địa), Username Shopee và/hoặc Avatar ngẫu nhiên bằng Cookie theo từng quốc gia"><i
                 class="bi bi-pencil-square me-1"></i>Đổi tên / Avatar</button>
@@ -45,7 +45,7 @@
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <div class="input-group input-group-sm" style="max-width: 250px;">
             <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-            <input type="text" class="form-control" id="userSearchInput" placeholder="Tìm username, proxy, cookie..." oninput="filterUsers()">
+            <input type="text" class="form-control" id="userSearchInput" placeholder="Tìm username, user shopee, affiliate id, proxy..." oninput="filterUsers()">
         </div>
         <select class="form-select form-select-sm" id="userCountryFilter" onchange="filterUsers()" style="width: auto; min-width: 175px;">
             <option value="all">🌍 Tất cả quốc gia</option>
@@ -65,6 +65,11 @@
             <option value="expiring">🔴 Sắp hết hạn (&lt; 7 ngày)</option>
             <option value="active">🟢 Đang gắn MCN</option>
             <option value="none">⚪ Chưa gắn MCN</option>
+        </select>
+        <select class="form-select form-select-sm" id="userCommFilter" onchange="filterUsers()" style="width: auto; min-width: 175px;">
+            <option value="all">💰 Tất cả hoa hồng</option>
+            <option value="yes">🟢 Đã ra hoa hồng (30n)</option>
+            <option value="no">⚪ Chưa ra hoa hồng</option>
         </select>
         <span class="badge bg-light text-dark border px-2 py-1" id="userCountSummary">Tổng: <%= users.length %> tài khoản</span>
     </div>
@@ -88,6 +93,7 @@
                 <th style="width:130px">Hạn MCN</th>
                 <th style="width:200px">Lỗi</th>
                 <th style="width:165px">User Shopee</th>
+                <th style="width:150px">Affiliate ID</th>
                 <th style="width:100px" class="text-center">Kích hoạt</th>
                 <th style="width:120px">Thao tác</th>
             </tr>
@@ -104,8 +110,10 @@
                     mcnDateStr = String(_d.getUTCDate()).padStart(2, '0') + '/' + String(_d.getUTCMonth() + 1).padStart(2, '0') + '/' + _d.getUTCFullYear();
                 }
                 const mcnTip = user.mcn_name ? ('MCN: ' + user.mcn_name) : (user.mcn_status === 'none' ? 'Không gắn MCN' : 'Bấm biểu tượng xoay để kiểm tra hạn MCN');
+                const commState = user.has_commission_30d === 1 ? 'yes' : (user.has_commission_30d === 0 ? 'no' : 'unchecked');
+                const commOrders = user.commission_orders_30d !== null && user.commission_orders_30d !== undefined ? Number(user.commission_orders_30d) : '';
             %>
-                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-shopee-username-raw="<%= user.shopee_username || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
+                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-comm-state="<%= commState %>" data-comm-orders="<%= commOrders %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-shopee-username-raw="<%= user.shopee_username || '' %>" data-affiliate-id="<%= (user.affiliate_id || '').toLowerCase() %>" data-affiliate-id-raw="<%= user.affiliate_id || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
                     <td>
                         <div class="form-check form-switch mb-0">
                             <input type="checkbox" class="form-check-input user-checkbox" data-user-id="<%= user.id %>"
@@ -207,7 +215,7 @@
                                 </button>
                                 <button type="button" class="mcn-refresh-btn flex-shrink-0"
                                     onclick="fetchShopeeUsername('<%= user.id %>', this)"
-                                    title="Lấy lại User Shopee &amp; copy">
+                                    title="Lấy lại User Shopee &amp; Affiliate ID">
                                     <i class="bi bi-arrow-clockwise"></i>
                                 </button>
                             </div>
@@ -215,10 +223,42 @@
                             <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
                                 style="font-size:0.72rem;"
                                 onclick="fetchShopeeUsername('<%= user.id %>', this)"
-                                title="Lấy username Shopee của tài khoản này và copy luôn">
+                                title="Lấy username Shopee &amp; Affiliate ID của tài khoản này">
                                 <i class="bi bi-person-badge me-1"></i>Lấy User
                             </button>
                         <% } %>
+                    </td>
+                    <td class="affiliate-id-cell" id="userAffiliateIdCell_<%= user.id %>">
+                        <% if (user.affiliate_id) { %>
+                            <div class="d-flex align-items-center justify-content-between gap-1">
+                                <button type="button" class="shopee-user-pill affiliate-id-pill"
+                                    data-affiliate-id="<%= user.affiliate_id %>"
+                                    onclick="copyAffiliateId(this.getAttribute('data-affiliate-id'))"
+                                    title="Bấm để copy Affiliate ID: <%= user.affiliate_id %>">
+                                    <span class="affiliate-id-text font-monospace"><%= user.affiliate_id %></span>
+                                    <i class="bi bi-clipboard ms-1 opacity-75"></i>
+                                </button>
+                                <button type="button" class="mcn-refresh-btn flex-shrink-0"
+                                    onclick="fetchAffiliateId('<%= user.id %>', this)"
+                                    title="Lấy lại Affiliate ID &amp; copy">
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                </button>
+                            </div>
+                        <% } else { %>
+                            <button type="button" class="btn btn-outline-info text-dark btn-sm py-0 px-2"
+                                style="font-size:0.72rem;"
+                                onclick="fetchAffiliateId('<%= user.id %>', this)"
+                                title="Lấy Affiliate ID của tài khoản này và copy luôn">
+                                <i class="bi bi-hash me-1"></i>Lấy Aff ID
+                            </button>
+                        <% } %>
+                        <div class="mt-1" id="userCommBadge_<%= user.id %>">
+                            <% if (commState === 'yes') { %>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size:0.65rem;" title="Đã phát sinh hoa hồng hợp lệ trong 30 ngày gần đây">💰 Có HH 30n<%= commOrders ? (' (' + commOrders + ' đơn)') : '' %></span>
+                            <% } else if (commState === 'no') { %>
+                                <span class="badge bg-light text-muted border" style="font-size:0.65rem;" title="Chưa có hoa hồng hợp lệ trong 30 ngày gần đây">Chưa HH 30n</span>
+                            <% } %>
+                        </div>
                     </td>
                     <td class="text-center">
                         <div class="form-check form-switch d-flex justify-content-center mb-0">

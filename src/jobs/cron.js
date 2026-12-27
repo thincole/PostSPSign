@@ -500,8 +500,19 @@ const initJobs = () => {
                 return;
               }
               const errMsgLower = errMsg.toLowerCase();
+              const isPhoneInAppProxyHint =
+                errMsg.includes('407') ||
+                errMsgLower.includes('proxy') ||
+                errMsgLower.includes('failed to connect') ||
+                errMsgLower.includes('unable to resolve host') ||
+                errMsgLower.includes('sockettimeoutexception') ||
+                errMsgLower.includes('connection reset') ||
+                errMsgLower.includes('connect: 503');
               const isPhoneGatewayErr =
                 errMsg.includes('PhoneSign Gateway') ||
+                errMsg.includes('ENOSPC') ||
+                errMsgLower.includes('no space left on device') ||
+                (errMsg.includes('Phone Sign In-App') && !isPhoneInAppProxyHint) ||
                 errMsg.includes('hàng đợi') ||
                 errMsg.includes('300000ms') ||
                 errMsg.includes('265000ms') ||
