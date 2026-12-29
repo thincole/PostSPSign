@@ -506,15 +506,27 @@ router.get('/mcn-status', (req, res) => {
   }
 });
 
-// POST /check-mcn (Kiểm tra ngày hết hạn MCN hàng loạt)
+// POST /check-mcn (Kiểm tra ngày hết hạn MCN hàng loạt — hỗ trợ autoSolveCaptcha SPCap)
 router.post('/check-mcn', async (req, res) => {
   try {
     const mcnService = require('../services/mcn.service');
     const userIds = Array.isArray(req.body?.userIds) ? req.body.userIds : [];
-    const status = await mcnService.startBatchMcnCheck(userIds);
+    const autoSolveCaptcha = Boolean(req.body?.autoSolveCaptcha);
+    const status = await mcnService.startBatchMcnCheck(userIds, { autoSolveCaptcha });
     res.json({ success: true, ...status });
   } catch (err) {
     console.error('Check MCN batch error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// GET /captcha-status (Trạng thái Local CaptchaServer SPCap)
+router.get('/captcha-status', async (req, res) => {
+  try {
+    const shopeeCaptchaService = require('../services/shopee-captcha.service');
+    const st = await shopeeCaptchaService.getCaptchaServerStatus();
+    res.json({ success: true, ...st });
+  } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -523,10 +535,23 @@ router.post('/check-mcn', async (req, res) => {
 router.post('/:id/check-mcn', async (req, res) => {
   try {
     const mcnService = require('../services/mcn.service');
-    const data = await mcnService.checkUserMcnById(req.params.id);
+    const autoSolveCaptcha = Boolean(req.body?.autoSolveCaptcha);
+    const data = await mcnService.checkUserMcnById(req.params.id, { autoSolveCaptcha });
     res.json({ success: true, data });
   } catch (err) {
     console.error('Check single user MCN error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST /:id/solve-mcn-captcha (Tự kéo Captcha SPCap lấy AC_CERT_D mới & kiểm tra lại MCN cho 1 tài khoản)
+router.post('/:id/solve-mcn-captcha', async (req, res) => {
+  try {
+    const mcnService = require('../services/mcn.service');
+    const data = await mcnService.solveMcnCaptchaForUser(req.params.id);
+    res.json({ success: true, data });
+  } catch (err) {
+    console.error('Solve MCN captcha error:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });

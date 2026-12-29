@@ -82,7 +82,8 @@ function filterUsers() {
       selectedMcn === 'all' ||
       (selectedMcn === 'expiring' && mcnState === 'expiring') ||
       (selectedMcn === 'active' && (mcnState === 'active' || mcnState === 'expiring')) ||
-      (selectedMcn === 'none' && (mcnState === 'none' || mcnState === 'unchecked'));
+      (selectedMcn === 'none' && (mcnState === 'none' || mcnState === 'unchecked')) ||
+      (selectedMcn === 'captcha' && (mcnState === 'captcha' || row.dataset.mcnCaptcha === '1'));
     const matchComm =
       selectedComm === 'all' ||
       (selectedComm === 'yes' && commState === 'yes') ||
@@ -1006,16 +1007,20 @@ function updateUserMcnRowUI(item) {
   const endAt = item.mcn_end_at ? Number(item.mcn_end_at) : 0;
   const daysLeft = endAt > 0 ? Math.floor((endAt * 1000 - Date.now()) / 86400000) : null;
   const isExpiring = daysLeft !== null && daysLeft < 7;
+  const isCaptcha = item.mcn_status === 'captcha' || !!item.isCaptcha;
   const mcnState = isExpiring
     ? 'expiring'
     : endAt > 0
       ? 'active'
-      : item.mcn_status === 'none'
-        ? 'none'
-        : 'unchecked';
+      : isCaptcha
+        ? 'captcha'
+        : item.mcn_status === 'none'
+          ? 'none'
+          : 'unchecked';
 
   if (row) {
     row.dataset.mcnState = mcnState;
+    row.dataset.mcnCaptcha = isCaptcha ? '1' : '0';
     row.classList.toggle('mcn-expiring-row', isExpiring);
   }
 
@@ -1026,8 +1031,17 @@ function updateUserMcnRowUI(item) {
     bodyHtml = `
       <div class="${isExpiring ? 'mcn-date-expiring' : 'fw-semibold text-dark'}">${dateStr}</div>
       <span class="${isExpiring ? 'mcn-badge-expiring' : 'mcn-badge-ok'}">${label}</span>
+      ${isCaptcha ? '<div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.64rem;">🛡️ Captcha</span></div>' : ''}
     `;
-    cell.title = item.mcn_name ? `MCN: ${item.mcn_name}` : 'Hạn MCN';
+    cell.title = isCaptcha
+      ? `${item.mcn_name ? `MCN cũ: ${item.mcn_name} — ` : ''}${item.error || 'Cần giải Captcha (90309999)'}`
+      : (item.mcn_name ? `MCN: ${item.mcn_name}` : 'Hạn MCN');
+  } else if (isCaptcha) {
+    const safeName = item.mcn_name
+      ? String(item.mcn_name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      : '';
+    bodyHtml = `${safeName ? `<div class="small fw-semibold text-dark text-truncate" style="max-width: 95px;">${safeName}</div>` : ''}<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.68rem;">🛡️ Cần Captcha</span>`;
+    cell.title = `${item.mcn_name ? `MCN (từ đơn): ${item.mcn_name} — ` : ''}${item.error || 'Cần giải Captcha (90309999) — Bấm biểu tượng mảnh ghép 🧩 để tự kéo Captcha (SPCap)'}`;
   } else if (item.mcn_status === 'none') {
     bodyHtml = '<span class="text-muted small">-</span>';
     cell.title = 'Không gắn MCN';
@@ -1039,16 +1053,160 @@ function updateUserMcnRowUI(item) {
   cell.innerHTML = `
     <div class="d-flex align-items-center justify-content-between gap-1">
       <div>${bodyHtml}</div>
-      <button type="button" class="mcn-refresh-btn" onclick="checkSingleUserMcn('${item.id}', this)" title="Kiểm tra hạn MCN">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
+      <div class="d-flex flex-column gap-1 flex-shrink-0">
+        <button type="button" class="mcn-refresh-btn" onclick="checkSingleUserMcn('${item.id}', this)" title="Kiểm tra hạn MCN">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+        ${
+          isCaptcha
+            ? `<button type="button" class="mcn-refresh-btn text-warning" onclick="solveSingleUserMcnCaptcha('${item.id}', this)" title="Giải Captcha (SPCap) &amp; kiểm tra lại MCN">
+                <i class="bi bi-puzzle-fill"></i>
+              </button>`
+            : ''
+        }
+      </div>
     </div>
   `;
+  if (item.cookie) {
+    const cookieInput = document.getElementById('userCookieInput_' + item.id);
+    if (cookieInput) cookieInput.value = item.cookie;
+  }
   if (item.affiliate_id && typeof updateAffiliateIdCellUI === 'function') {
     updateAffiliateIdCellUI(item.id, item.affiliate_id);
   }
   if (item.has_commission_30d !== undefined && item.has_commission_30d !== null && typeof updateCommissionCellUI === 'function') {
     updateCommissionCellUI(item.id, item.has_commission_30d, item.commission_orders_30d);
+  }
+}
+
+async function solveSingleUserMcnCaptcha(userId, btn) {
+  const originalHtml = btn ? btn.innerHTML : '<i class="bi bi-puzzle-fill"></i>';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:11px;height:11px;"></span>';
+  }
+  showToast(`🧩 Đang kéo Captcha (SPCap) cho tài khoản #${userId}...`, 'info');
+  try {
+    const res = await fetch(`/api/users/${userId}/solve-mcn-captcha`, { method: 'POST' });
+    const json = await res.json();
+    if (json.success && json.data) {
+      updateUserMcnRowUI(json.data);
+      filterUsers();
+      if (json.data.mcn_status === 'captcha' || json.data.isCaptcha) {
+        showToast(`🛡️ ${json.data.username || '#' + userId}: ${json.data.error || 'Chưa vượt qua Captcha'}`, 'warning');
+      } else if (json.data.error && !json.data.mcn_end_at) {
+        showToast(`Lỗi sau khi giải Captcha (${json.data.username || '#' + userId}): ${json.data.error}`, 'warning');
+      } else {
+        showToast(`✅ Đã giải Captcha (SPCap) & cập nhật MCN cho ${json.data.username || '#' + userId}!`, 'success');
+      }
+      return;
+    }
+    showToast(json.error || 'Lỗi giải Captcha MCN', 'error');
+  } catch (err) {
+    showToast('Lỗi kết nối khi giải Captcha MCN', 'error');
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+async function solveUsersMcnCaptcha(btn) {
+  const selectedIds = Array.from(
+    document.querySelectorAll('#userTableBody tr.user-row:not(.d-none) .user-checkbox:checked')
+  )
+    .map(cb => parseInt(cb.dataset.userId, 10))
+    .filter(id => !isNaN(id));
+
+  const captchaVisibleIds = Array.from(
+    document.querySelectorAll('#userTableBody tr.user-row:not(.d-none)[data-mcn-captcha="1"]')
+  )
+    .map(row => parseInt(row.dataset.userId, 10))
+    .filter(id => !isNaN(id));
+
+  const targetIds = selectedIds.length > 0 ? selectedIds : captchaVisibleIds;
+  if (targetIds.length === 0) {
+    showToast('Không có tài khoản nào đang bị Cần giải Captcha (90309999) hoặc đang được chọn', 'warning');
+    return;
+  }
+
+  if (!confirm(`Tự kéo Captcha (SPCap) & kiểm tra lại MCN cho ${targetIds.length} tài khoản?`)) {
+    return;
+  }
+
+  const buttonEl = btn || document.getElementById('btnSolveMcnCaptcha');
+  const originalHtml = buttonEl ? buttonEl.innerHTML : '<i class="bi bi-puzzle-fill me-1"></i>Giải Captcha MCN';
+  if (buttonEl) {
+    buttonEl.disabled = true;
+    buttonEl.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>SPCap (0/${targetIds.length})`;
+  }
+
+  try {
+    const startRes = await fetch('/api/users/check-mcn', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userIds: targetIds, autoSolveCaptcha: true })
+    });
+    const startJson = await startRes.json();
+    if (!startJson.success) {
+      showToast(startJson.error || 'Không khởi động được giải Captcha MCN', 'error');
+      if (buttonEl) {
+        buttonEl.disabled = false;
+        buttonEl.innerHTML = originalHtml;
+      }
+      return;
+    }
+
+    showToast(`🧩 Đang giải Captcha (SPCap) & check MCN cho ${startJson.total} tài khoản...`, 'info');
+    let since = 0;
+    if (Array.isArray(startJson.updates)) {
+      startJson.updates.forEach(updateUserMcnRowUI);
+      since = startJson.nextIndex || startJson.updates.length;
+    }
+
+    const pollOnce = async () => {
+      try {
+        const sRes = await fetch(`/api/users/mcn-status?since=${since}`);
+        const sJson = await sRes.json();
+        if (!sJson.success) return;
+
+        if (Array.isArray(sJson.updates) && sJson.updates.length > 0) {
+          sJson.updates.forEach(updateUserMcnRowUI);
+          since = sJson.nextIndex || (since + sJson.updates.length);
+        }
+
+        if (buttonEl) {
+          buttonEl.innerHTML = `<span class="spinner-border spinner-border-sm me-1"></span>SPCap (${sJson.done}/${sJson.total})`;
+        }
+
+        if (!sJson.running) {
+          clearInterval(_mcnPollTimer);
+          _mcnPollTimer = null;
+          if (buttonEl) {
+            buttonEl.disabled = false;
+            buttonEl.innerHTML = originalHtml;
+          }
+          filterUsers();
+          showToast(
+            `Xong Giải Captcha MCN (${sJson.done}/${sJson.total}): 🧩 đã giải ${sJson.captchaSolved || 0}, ${sJson.active} có MCN, ${sJson.none} chưa gắn, còn 🛡️ ${sJson.captcha} Captcha`,
+            sJson.captcha > 0 ? 'warning' : 'success'
+          );
+        }
+      } catch (_) {}
+    };
+
+    if (_mcnPollTimer) clearInterval(_mcnPollTimer);
+    if (!startJson.running) {
+      await pollOnce();
+    } else {
+      _mcnPollTimer = setInterval(pollOnce, 1200);
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối khi giải Captcha MCN', 'error');
+    if (buttonEl) {
+      buttonEl.disabled = false;
+      buttonEl.innerHTML = originalHtml;
+    }
   }
 }
 
@@ -1063,7 +1221,9 @@ async function checkSingleUserMcn(userId, btn) {
     const json = await res.json();
     if (json.success && json.data) {
       updateUserMcnRowUI(json.data);
-      if (json.data.error && !json.data.mcn_end_at) {
+      if (json.data.mcn_status === 'captcha' || json.data.isCaptcha) {
+        showToast(`🛡️ ${json.data.username || '#' + userId}: ${json.data.error || 'Cần giải Captcha (90309999)'}`, 'warning');
+      } else if (json.data.error && !json.data.mcn_end_at) {
         showToast(`Lỗi kiểm tra MCN (${json.data.username || '#' + userId}): ${json.data.error}`, 'warning');
       } else {
         showToast(`Đã cập nhật hạn MCN cho ${json.data.username || '#' + userId}`, 'success');
@@ -1159,10 +1319,11 @@ async function checkUsersMcn(btn) {
             buttonEl.innerHTML = originalHtml;
           }
           filterUsers();
+          const captchaPart = sJson.captcha > 0 ? `, 🛡️ ${sJson.captcha} cần giải Captcha` : '';
           const warnPart = sJson.expiringSoon > 0 ? ` — ⚠️ ${sJson.expiringSoon} acc còn <7 ngày!` : '';
           showToast(
-            `Xong MCN (${sJson.done}/${sJson.total}): ${sJson.active} có MCN, ${sJson.none} chưa gắn, ${sJson.errors} lỗi${warnPart}`,
-            sJson.expiringSoon > 0 ? 'warning' : 'success'
+            `Xong MCN (${sJson.done}/${sJson.total}): ${sJson.active} có MCN, ${sJson.none} chưa gắn${captchaPart}, ${sJson.errors} lỗi${warnPart}`,
+            (sJson.expiringSoon > 0 || sJson.captcha > 0) ? 'warning' : 'success'
           );
         }
       } catch (_) {}

@@ -65,6 +65,49 @@
     return el ? el.value : '';
   }
 
+  function getSeedCookieValue() {
+    const el = document.getElementById('mcnJoinSeedCookieInput');
+    return el ? el.value.trim() : '';
+  }
+
+  function updateSeedStatusHint(customMsg, tone) {
+    const line = document.getElementById('mcnSeedStatusLine');
+    if (!line) return;
+    if (customMsg) {
+      line.className = `small mb-2 ${tone === 'error' ? 'text-danger' : tone === 'warning' ? 'text-warning-emphasis' : 'text-success fw-semibold'}`;
+      line.innerHTML = customMsg;
+      line.classList.remove('d-none');
+      return;
+    }
+    const raw = getSeedCookieValue();
+    if (!raw) {
+      line.classList.add('d-none');
+      line.innerHTML = '';
+      return;
+    }
+    const m = raw.match(/(?:^|;\s*)AC_CERT_D=([^;]+)/);
+    const acVal = m && m[1] ? m[1].trim() : (!raw.includes('=') && raw.length >= 100 ? raw : '');
+    if (acVal && acVal.length >= 100) {
+      line.className = 'small mb-2 text-success fw-semibold';
+      line.innerHTML = `<i class="bi bi-check-circle-fill me-1"></i>Cookie mồi (${selectedCountry.toUpperCase()}) có sẵn <code>AC_CERT_D</code> (${acVal.length} ký tự) — sẽ tự ghép cho toàn bộ nick cùng thị trường khi Check/Tham gia MCN.`;
+    } else {
+      line.className = 'small mb-2 text-warning-emphasis';
+      line.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1"></i>Cookie mồi chưa thấy <code>AC_CERT_D</code> — bấm nút <strong>🧩 Kéo mồi</strong> để SPCap kéo 1 lần lấy <code>AC_CERT_D</code> tươi!`;
+    }
+    line.classList.remove('d-none');
+  }
+
+  function loadSeedCookieForCountry(code) {
+    const el = document.getElementById('mcnJoinSeedCookieInput');
+    if (!el) return;
+    try {
+      el.value = localStorage.getItem(`mcn_join_seed_${String(code || 'vn').toLowerCase()}`) || '';
+    } catch (_) {
+      el.value = '';
+    }
+    updateSeedStatusHint();
+  }
+
   function countNonEmptyLines(text) {
     return String(text || '')
       .split(/\r?\n/)
@@ -80,12 +123,19 @@
     return String(h) + ':' + str.length;
   }
 
+  function getAutoSolveCaptchaEnabled() {
+    const el = document.getElementById('mcnJoinAutoCaptcha');
+    return Boolean(el && el.checked);
+  }
+
   function setButtonsBusy(busy) {
     const btnCheck = document.getElementById('btnMcnCheckInvites');
     const btnJoin = document.getElementById('btnMcnJoinNow');
+    const btnSolveCap = document.getElementById('btnMcnSolveCaptchaBatch');
     const btnStop = document.getElementById('btnMcnJoinStop');
     if (btnCheck) btnCheck.disabled = busy;
     if (btnJoin) btnJoin.disabled = busy;
+    if (btnSolveCap) btnSolveCap.disabled = busy;
     if (btnStop) btnStop.classList.toggle('d-none', !busy);
   }
 
@@ -112,6 +162,7 @@
     let joined = 0;
     let inMcn = 0;
     let noInvite = 0;
+    let captcha = 0;
     let err = 0;
 
     rowsByIdx.forEach((r) => {
@@ -120,6 +171,7 @@
       else if (r.status === 'has_invitation') hasInvite++;
       else if (r.status === 'in_mcn') inMcn++;
       else if (r.status === 'no_invitation') noInvite++;
+      else if (r.status === 'captcha') captcha++;
       else err++;
     });
 
@@ -132,8 +184,14 @@
     set('mcnStatJoined', joined);
     set('mcnStatInMcn', inMcn);
     set('mcnStatNoInvite', noInvite);
+    set('mcnStatCaptcha', captcha);
     set('mcnStatError', err);
     updateReadyBadge();
+
+    const solveCapBtn = document.getElementById('btnMcnSolveCaptchaBatch');
+    const solveCapBadge = document.getElementById('mcnSolveCaptchaCountBadge');
+    if (solveCapBtn) solveCapBtn.classList.toggle('d-none', captcha === 0);
+    if (solveCapBadge) solveCapBadge.textContent = String(captcha);
 
     const copyBtn = document.getElementById('btnMcnCopySummary');
     if (copyBtn) copyBtn.classList.toggle('d-none', total === 0);
@@ -145,6 +203,7 @@
     if (currentFilter === 'has_invitation') return r.status === 'has_invitation' && r.joinStatus !== 'joined';
     if (currentFilter === 'in_mcn') return r.status === 'in_mcn';
     if (currentFilter === 'no_invitation') return r.status === 'no_invitation';
+    if (currentFilter === 'captcha') return r.status === 'captcha';
     if (currentFilter === 'error') return r.status === 'cookie_error' || r.status === 'error' || r.joinStatus === 'failed';
     return true;
   }
@@ -165,6 +224,9 @@
     }
     if (r.status === 'no_invitation') {
       return '<span class="badge bg-secondary">Không có lời mời</span>';
+    }
+    if (r.status === 'captcha') {
+      return '<span class="badge bg-warning text-dark"><i class="bi bi-shield-exclamation me-1"></i>Cần giải Captcha</span>';
     }
     if (r.status === 'cookie_error') {
       return '<span class="badge bg-danger"><i class="bi bi-key me-1"></i>Cookie lỗi</span>';
@@ -254,6 +316,20 @@
       parts.push(`<span class="text-muted small">${escapeHtml(r.message || '-')}</span>`);
     }
 
+    if (r.captchaSolved || r.usedSharedAcCert || r.usedSap) {
+      const tags = [];
+      if (r.captchaSolved) {
+        tags.push('<span class="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style="font-size:0.68rem;">🧩 Đã giải Captcha + cập nhật Cookie</span>');
+      }
+      if (r.usedSharedAcCert) {
+        tags.push('<span class="badge bg-warning-subtle text-dark border border-warning-subtle py-0 px-1" style="font-size:0.68rem;" title="Đã tự ghép AC_CERT_D tươi từ Cookie mồi cùng thị trường">⚡ AC_CERT_D mồi</span>');
+      }
+      if (r.usedSap) {
+        tags.push('<span class="badge bg-light text-secondary border py-0 px-1" style="font-size:0.68rem;" title="Đã ký Mobile Native SAP qua PhoneSign">PhoneSign SAP</span>');
+      }
+      parts.push(`<div class="mt-1 d-flex flex-wrap gap-1">${tags.join('')}</div>`);
+    }
+
     return parts.join('');
   }
 
@@ -262,6 +338,17 @@
       return `<div class="text-success fw-semibold small"><i class="bi bi-check-circle-fill me-1"></i>${escapeHtml(r.joinedMcnName ? 'Đã vào ' + r.joinedMcnName : 'Thành công')}</div>`;
     }
     if (r.joinStatus === 'failed') {
+      if (r.status === 'captcha') {
+        return `
+          <div class="d-flex flex-column align-items-center gap-1">
+            <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark"
+              onclick="solveSingleMcnCaptcha(${r.idx}, this)"
+              title="Tự kéo Captcha (SPCap) lấy AC_CERT_D mới và kiểm tra lại dòng này">
+              <i class="bi bi-puzzle-fill me-1"></i>Giải Captcha
+            </button>
+            <div class="text-danger small">${escapeHtml(r.message || 'Cần giải Captcha')}</div>
+          </div>`;
+      }
       return `<div class="text-danger small">${escapeHtml(r.message || 'Thất bại')}</div>`;
     }
     if (r.status === 'has_invitation' && Array.isArray(r.invitations) && r.invitations.length === 1) {
@@ -274,6 +361,16 @@
     }
     if (r.status === 'has_invitation' && Array.isArray(r.invitations) && r.invitations.length > 1) {
       return `<span class="text-primary small fw-semibold">Chọn MCN ở cột bên</span>`;
+    }
+    if (r.status === 'captcha') {
+      return `
+        <div class="d-flex flex-column align-items-center gap-1">
+          <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark"
+            onclick="solveSingleMcnCaptcha(${r.idx}, this)"
+            title="Tự kéo Captcha (SPCap: Clean-BG Diff + Live 2D Servo) lấy AC_CERT_D mới và kiểm tra lại">
+            <i class="bi bi-puzzle-fill me-1"></i>Giải Captcha
+          </button>
+        </div>`;
     }
     if (r.status === 'cookie_error' || r.status === 'error') {
       return `<div class="text-danger small">${escapeHtml(r.message || 'Lỗi')}</div>`;
@@ -386,8 +483,16 @@
           renderResultsTable();
           if (data.mode === 'accept') {
             showToast(`Hoàn tất Tham gia MCN: thành công ${data.stats?.joined || 0}/${total}`, 'success');
+          } else if (data.mode === 'solve_captcha') {
+            const resolved = done - (data.stats?.captcha || 0) - (data.stats?.error || 0) - (data.stats?.cookieError || 0);
+            showToast(
+              `Hoàn tất Giải Captcha (SPCap): thông ${Math.max(0, resolved)}/${total} (có lời mời: ${data.stats?.hasInvitation || 0}, đang MCN: ${data.stats?.inMcn || 0}, còn Captcha: ${data.stats?.captcha || 0})`,
+              (data.stats?.captcha || 0) > 0 ? 'warning' : 'success'
+            );
+            window.refreshMcnCaptchaServerBadge();
           } else {
-            showToast(`Đã kiểm tra xong ${done}/${total} cookie — tìm thấy ${data.stats?.hasInvitation || 0} tài khoản có lời mời MCN`, 'success');
+            const capNote = data.stats?.captcha > 0 ? `, 🛡️ ${data.stats.captcha} cần giải Captcha` : '';
+            showToast(`Đã kiểm tra xong ${done}/${total} cookie — tìm thấy ${data.stats?.hasInvitation || 0} tài khoản có lời mời MCN${capNote}`, data.stats?.captcha > 0 ? 'warning' : 'success');
           }
         }
       } catch (e) {
@@ -407,6 +512,69 @@
     document.querySelectorAll('#mcnJoinCountryGrid .mcn-country-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute('data-country') === selectedCountry);
     });
+    loadSeedCookieForCountry(selectedCountry);
+  };
+
+  window.onMcnSeedCookieInput = function () {
+    try {
+      localStorage.setItem(`mcn_join_seed_${selectedCountry}`, getSeedCookieValue());
+    } catch (_) {}
+    updateSeedStatusHint();
+  };
+
+  window.clearMcnSeedCookie = function () {
+    const el = document.getElementById('mcnJoinSeedCookieInput');
+    if (el) el.value = '';
+    try {
+      localStorage.removeItem(`mcn_join_seed_${selectedCountry}`);
+    } catch (_) {}
+    updateSeedStatusHint();
+  };
+
+  window.solveMcnSeedCookieCaptcha = async function (btnEl) {
+    const seedCookie = getSeedCookieValue();
+    if (!seedCookie || !seedCookie.includes('=')) {
+      showToast('Vui lòng dán 1 cookie sạch cùng thị trường vào ô Cookie mồi trước khi bấm Kéo mồi', 'warning');
+      return;
+    }
+    const oldHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang kéo...';
+    }
+    updateSeedStatusHint(`<span class="spinner-border spinner-border-sm me-1"></span>SPCap đang mở trình duyệt kéo 1 lần lấy AC_CERT_D tươi (${selectedCountry.toUpperCase()})...`, 'warning');
+
+    try {
+      const res = await fetch('/api/mcn-join/solve-seed-captcha', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+        body: JSON.stringify({
+          country: selectedCountry,
+          seedCookie
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.cookie) {
+        const el = document.getElementById('mcnJoinSeedCookieInput');
+        if (el) el.value = data.cookie;
+        try {
+          localStorage.setItem(`mcn_join_seed_${selectedCountry}`, data.cookie);
+        } catch (_) {}
+        updateSeedStatusHint(`<i class="bi bi-check-circle-fill me-1"></i>${escapeHtml(data.message || 'Đã kéo lấy AC_CERT_D tươi!')}`, 'success');
+        window.refreshMcnCaptchaServerBadge();
+        showToast(data.message || 'Đã kéo AC_CERT_D tươi cho cookie mồi!', 'success');
+      } else {
+        updateSeedStatusHint(`<i class="bi bi-x-circle-fill me-1"></i>${escapeHtml(data.message || 'Kéo mồi chưa thành công')}`, 'error');
+        showToast(data.message || 'Kéo mồi chưa thành công', 'warning');
+      }
+    } catch (err) {
+      updateSeedStatusHint(`<i class="bi bi-x-circle-fill me-1"></i>Lỗi kết nối: ${escapeHtml(err.message)}`, 'error');
+      showToast('Lỗi kết nối khi kéo mồi: ' + err.message, 'error');
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = oldHtml;
+    }
   };
 
   window.updateMcnJoinLineCount = function () {
@@ -466,7 +634,9 @@
         headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
         body: JSON.stringify({
           country: selectedCountry,
-          cookiesText
+          cookiesText,
+          seedCookie: getSeedCookieValue(),
+          autoSolveCaptcha: getAutoSolveCaptchaEnabled()
         })
       });
       const data = await res.json();
@@ -542,8 +712,8 @@
 
     try {
       const payload = targets
-        ? { country: selectedCountry, targets }
-        : { country: selectedCountry, cookiesText };
+        ? { country: selectedCountry, targets, seedCookie: getSeedCookieValue(), autoSolveCaptcha: getAutoSolveCaptchaEnabled() }
+        : { country: selectedCountry, cookiesText, seedCookie: getSeedCookieValue(), autoSolveCaptcha: getAutoSolveCaptchaEnabled() };
 
       const res = await fetch('/api/mcn-join/accept', {
         method: 'POST',
@@ -594,9 +764,11 @@
         body: JSON.stringify({
           idx,
           country: selectedCountry,
+          seedCookie: getSeedCookieValue(),
           requestId,
           mcnId,
-          requestType
+          requestType,
+          autoSolveCaptcha: getAutoSolveCaptchaEnabled()
         })
       });
       const data = await res.json();
@@ -630,6 +802,122 @@
     }
   };
 
+  window.onToggleMcnAutoCaptcha = function (el) {
+    try {
+      localStorage.setItem('mcn_join_auto_captcha', el && el.checked ? '1' : '0');
+    } catch (_) {}
+  };
+
+  window.refreshMcnCaptchaServerBadge = async function () {
+    const badge = document.getElementById('mcnCaptchaServerBadge');
+    if (!badge) return;
+    try {
+      const res = await fetch('/api/mcn-join/captcha-status');
+      const data = await res.json();
+      if (data.success && data.running) {
+        const bgCnt = data.health?.clean_bg_count ?? '?';
+        badge.className = 'badge bg-success-subtle text-success border border-success-subtle small';
+        badge.innerHTML = `<i class="bi bi-cpu-fill me-1"></i>SPCap Online (${bgCnt} BG)`;
+        badge.title = `Local CaptchaServer đang chạy tại ${data.origin}`;
+      } else if (data.success && data.serverDir) {
+        badge.className = 'badge bg-light text-dark border small';
+        badge.innerHTML = '<i class="bi bi-cpu me-1"></i>SPCap: Sẵn sàng (tự chạy khi kéo)';
+        badge.title = `Sẽ tự khởi động ${data.serverDir} khi bấm Giải Captcha`;
+      } else {
+        badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small';
+        badge.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>SPCap: Chưa có server';
+      }
+    } catch (_) {
+      badge.className = 'badge bg-light text-secondary border small';
+      badge.innerHTML = '<i class="bi bi-cpu me-1"></i>SPCap: Chưa kiểm tra';
+    }
+  };
+
+  window.solveSingleMcnCaptcha = async function (idx, btnEl) {
+    const row = rowsByIdx.get(Number(idx));
+    if (!row) {
+      showToast('Không tìm thấy dữ liệu dòng — vui lòng Check lời mời lại', 'warning');
+      return;
+    }
+
+    const oldHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang kéo...';
+    }
+
+    try {
+      const res = await fetch('/api/mcn-join/solve-captcha-one', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          idx: Number(idx),
+          country: row.country || selectedCountry
+        })
+      });
+      const data = await res.json();
+      if (data.row) {
+        rowsByIdx.set(Number(data.row.idx), data.row);
+        updateStatsFromRows();
+        renderResultsTable();
+        window.refreshMcnCaptchaServerBadge();
+        if (data.success) {
+          showToast(`Dòng #${idx}: ${data.row.message || 'Đã giải Captcha & kiểm tra thành công!'}`, 'success');
+        } else {
+          showToast(`Dòng #${idx}: ${data.row.message || data.message || 'Chưa vượt qua Captcha'}`, 'warning');
+        }
+        return;
+      }
+      showToast(`Dòng #${idx} lỗi: ${data.message || 'Không giải được Captcha'}`, 'error');
+    } catch (err) {
+      showToast('Lỗi kết nối khi giải Captcha: ' + err.message, 'error');
+    }
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.innerHTML = oldHtml;
+    }
+  };
+
+  window.startMcnSolveCaptchaBatch = async function () {
+    const captchaIdxs = [];
+    rowsByIdx.forEach((row) => {
+      if (row.status === 'captcha') {
+        captchaIdxs.push(row.idx);
+      }
+    });
+    if (captchaIdxs.length === 0) {
+      showToast('Không có dòng nào đang ở trạng thái Cần giải Captcha', 'info');
+      return;
+    }
+    if (!confirm(`Tự kéo Captcha (SPCap) và kiểm tra lại ${captchaIdxs.length} tài khoản đang bị 90309999 (${selectedCountry.toUpperCase()})?`)) {
+      return;
+    }
+
+    nextResultIndex = 0;
+    setButtonsBusy(true);
+    try {
+      const res = await fetch('/api/mcn-join/solve-captcha-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          country: selectedCountry,
+          idxs: captchaIdxs
+        })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setButtonsBusy(false);
+        showToast(data.error || 'Không khởi động được tiến trình giải Captcha', 'error');
+        return;
+      }
+      currentJobId = data.jobId;
+      startPolling('Giải Captcha (SPCap) & Check lại MCN');
+    } catch (err) {
+      setButtonsBusy(false);
+      showToast('Lỗi kết nối server: ' + err.message, 'error');
+    }
+  };
+
   window.stopMcnJoinBatch = async function () {
     try {
       await fetch('/api/mcn-join/stop', { method: 'POST' });
@@ -658,7 +946,13 @@
       if (saved && COUNTRY_LABELS[saved]) {
         window.selectMcnJoinCountry(saved);
       }
+      const autoCapEl = document.getElementById('mcnJoinAutoCaptcha');
+      if (autoCapEl) {
+        autoCapEl.checked = localStorage.getItem('mcn_join_auto_captcha') === '1';
+      }
     } catch (_) {}
     window.updateMcnJoinLineCount();
+    loadSeedCookieForCountry(selectedCountry);
+    window.refreshMcnCaptchaServerBadge();
   });
 })();

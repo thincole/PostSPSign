@@ -17,6 +17,9 @@
         <button class="btn btn-outline-danger btn-sm fw-semibold" id="btnCheckMcn" onclick="checkUsersMcn(this)"
             title="Kiểm tra ngày hết hạn MCN cho các tài khoản đang chọn (hoặc tất cả đang hiển thị)"><i
                 class="bi bi-calendar-check me-1"></i>Kiểm Tra MCN</button>
+        <button class="btn btn-outline-warning text-dark btn-sm fw-semibold" id="btnSolveMcnCaptcha" onclick="solveUsersMcnCaptcha(this)"
+            title="Tự kéo Captcha (SPCap: Clean-BG Diff + Live Servo) lấy AC_CERT_D mới &amp; kiểm tra lại MCN cho các tài khoản đang chọn hoặc đang bị Cần giải Captcha"><i
+                class="bi bi-puzzle-fill me-1"></i>Giải Captcha MCN</button>
         <button class="btn btn-outline-primary btn-sm fw-semibold" id="btnExportUsernames" onclick="showExportUsernamesModal()"
             title="Xuất danh sách Username (mỗi dòng 1 username) theo quốc gia, trạng thái kích hoạt và MCN"><i
                 class="bi bi-file-earmark-text me-1"></i>Xuất UserName</button>
@@ -65,6 +68,7 @@
             <option value="expiring">🔴 Sắp hết hạn (&lt; 7 ngày)</option>
             <option value="active">🟢 Đang gắn MCN</option>
             <option value="none">⚪ Chưa gắn MCN</option>
+            <option value="captcha">🛡️ Cần giải Captcha (90309999)</option>
         </select>
         <select class="form-select form-select-sm" id="userCommFilter" onchange="filterUsers()" style="width: auto; min-width: 175px;">
             <option value="all">💰 Tất cả hoa hồng</option>
@@ -103,17 +107,20 @@
                 const mcnEndAt = user.mcn_end_at ? Number(user.mcn_end_at) : 0;
                 const mcnDaysLeft = mcnEndAt > 0 ? Math.floor((mcnEndAt * 1000 - Date.now()) / 86400000) : null;
                 const mcnExpiring = mcnDaysLeft !== null && mcnDaysLeft < 7;
-                const mcnState = mcnExpiring ? 'expiring' : (mcnEndAt > 0 ? 'active' : (user.mcn_status === 'none' ? 'none' : 'unchecked'));
+                const mcnCaptcha = user.mcn_status === 'captcha';
+                const mcnState = mcnExpiring ? 'expiring' : (mcnEndAt > 0 ? 'active' : (mcnCaptcha ? 'captcha' : (user.mcn_status === 'none' ? 'none' : 'unchecked')));
                 let mcnDateStr = '';
                 if (mcnEndAt > 0) {
                     const _d = new Date(mcnEndAt * 1000 + 7 * 3600 * 1000);
                     mcnDateStr = String(_d.getUTCDate()).padStart(2, '0') + '/' + String(_d.getUTCMonth() + 1).padStart(2, '0') + '/' + _d.getUTCFullYear();
                 }
-                const mcnTip = user.mcn_name ? ('MCN: ' + user.mcn_name) : (user.mcn_status === 'none' ? 'Không gắn MCN' : 'Bấm biểu tượng xoay để kiểm tra hạn MCN');
+                const mcnTip = mcnCaptcha
+                    ? ((user.mcn_name ? ('MCN cũ: ' + user.mcn_name + ' — ') : '') + 'Cần giải Captcha (90309999): Mở Shopee ấn F12 → bấm 1 SP giải Captcha rồi lấy lại cookie mới')
+                    : (user.mcn_name ? ('MCN: ' + user.mcn_name) : (user.mcn_status === 'none' ? 'Không gắn MCN' : 'Bấm biểu tượng xoay để kiểm tra hạn MCN'));
                 const commState = user.has_commission_30d === 1 ? 'yes' : (user.has_commission_30d === 0 ? 'no' : 'unchecked');
                 const commOrders = user.commission_orders_30d !== null && user.commission_orders_30d !== undefined ? Number(user.commission_orders_30d) : '';
             %>
-                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-comm-state="<%= commState %>" data-comm-orders="<%= commOrders %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-shopee-username-raw="<%= user.shopee_username || '' %>" data-affiliate-id="<%= (user.affiliate_id || '').toLowerCase() %>" data-affiliate-id-raw="<%= user.affiliate_id || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
+                <tr class="user-row<%= mcnExpiring ? ' mcn-expiring-row' : '' %>" data-user-id="<%= user.id %>" data-country="<%= user.country || 'vn' %>" data-mcn-state="<%= mcnState %>" data-mcn-captcha="<%= mcnCaptcha ? '1' : '0' %>" data-comm-state="<%= commState %>" data-comm-orders="<%= commOrders %>" data-username="<%= (user.username || '').toLowerCase() %>" data-username-raw="<%= user.username || '' %>" data-shopee-username="<%= (user.shopee_username || '').toLowerCase() %>" data-shopee-username-raw="<%= user.shopee_username || '' %>" data-affiliate-id="<%= (user.affiliate_id || '').toLowerCase() %>" data-affiliate-id-raw="<%= user.affiliate_id || '' %>" data-proxy="<%= (user.proxy || '').toLowerCase() %>">
                     <td>
                         <div class="form-check form-switch mb-0">
                             <input type="checkbox" class="form-check-input user-checkbox" data-user-id="<%= user.id %>"
@@ -181,6 +188,14 @@
                                 <% if (mcnEndAt > 0) { %>
                                     <div class="<%= mcnExpiring ? 'mcn-date-expiring' : 'fw-semibold text-dark' %>"><%= mcnDateStr %></div>
                                     <span class="<%= mcnExpiring ? 'mcn-badge-expiring' : 'mcn-badge-ok' %>"><%= mcnDaysLeft <= 0 ? 'Hết hạn' : ('Còn ' + mcnDaysLeft + ' ngày') %></span>
+                                    <% if (mcnCaptcha) { %>
+                                        <div class="mt-1"><span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.64rem;">🛡️ Captcha</span></div>
+                                    <% } %>
+                                <% } else if (mcnCaptcha) { %>
+                                    <% if (user.mcn_name) { %>
+                                        <div class="small fw-semibold text-dark text-truncate" style="max-width: 95px;"><%= user.mcn_name %></div>
+                                    <% } %>
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size:0.68rem;">🛡️ Cần Captcha</span>
                                 <% } else if (user.mcn_status === 'none') { %>
                                     <span class="text-muted small">-</span>
                                 <% } else if (user.mcn_status === 'error') { %>
@@ -189,9 +204,16 @@
                                     <span class="text-muted small">Chưa KT</span>
                                 <% } %>
                             </div>
-                            <button type="button" class="mcn-refresh-btn" onclick="checkSingleUserMcn('<%= user.id %>', this)" title="Kiểm tra hạn MCN">
-                                <i class="bi bi-arrow-clockwise"></i>
-                            </button>
+                            <div class="d-flex flex-column gap-1 flex-shrink-0">
+                                <button type="button" class="mcn-refresh-btn" onclick="checkSingleUserMcn('<%= user.id %>', this)" title="Kiểm tra hạn MCN">
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                </button>
+                                <% if (mcnCaptcha) { %>
+                                    <button type="button" class="mcn-refresh-btn text-warning" onclick="solveSingleUserMcnCaptcha('<%= user.id %>', this)" title="Giải Captcha (SPCap) &amp; kiểm tra lại MCN">
+                                        <i class="bi bi-puzzle-fill"></i>
+                                    </button>
+                                <% } %>
+                            </div>
                         </div>
                     </td>
                     <td>

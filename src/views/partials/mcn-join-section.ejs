@@ -124,7 +124,25 @@
         <label for="mcnJoinCookiesInput" class="form-label fw-semibold mb-0">
           <i class="bi bi-cookie me-1 text-warning"></i>Nhập cookie các tài khoản (mỗi dòng 1 cookie):
         </label>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-grow-1 justify-content-end flex-wrap">
+          <div class="input-group input-group-sm" style="max-width: 640px; min-width: 280px;">
+            <span class="input-group-text bg-warning-subtle text-dark fw-semibold"
+              title="Dán 1 cookie sạch cùng thị trường có AC_CERT_D tươi (hoặc bấm Kéo mồi SPCap). Hệ thống sẽ tự ghép AC_CERT_D tươi này qua PhoneSign SAP cho toàn bộ danh sách bên dưới mà không phải kéo từng nick!">
+              <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Cookie mồi AC_CERT_D
+            </span>
+            <input type="text" class="form-control font-monospace" id="mcnJoinSeedCookieInput"
+              style="font-size: 0.76rem;"
+              placeholder="(Tuỳ chọn) Dán 1 cookie tươi cùng thị trường để mồi AC_CERT_D cho cả danh sách..."
+              oninput="onMcnSeedCookieInput()">
+            <button type="button" class="btn btn-warning fw-semibold text-dark" id="btnMcnSolveSeedCaptcha"
+              onclick="solveMcnSeedCookieCaptcha(this)"
+              title="Dùng SPCap kéo 1 lần duy nhất trên cookie mồi này để làm mới AC_CERT_D cho cả danh sách">
+              <i class="bi bi-puzzle-fill me-1"></i>Kéo mồi
+            </button>
+            <button type="button" class="btn btn-outline-secondary" onclick="clearMcnSeedCookie()" title="Xóa cookie mồi">
+              <i class="bi bi-x-lg"></i>
+            </button>
+          </div>
           <span class="badge bg-light text-dark border" id="mcnJoinLineCount">0 dòng cookie</span>
           <label class="btn btn-outline-secondary btn-sm mb-0" style="cursor:pointer;" title="Nạp danh sách cookie từ file .txt">
             <i class="bi bi-upload me-1"></i>Nạp file .TXT
@@ -135,11 +153,13 @@
           </button>
         </div>
       </div>
+      <div class="small mb-2 d-none" id="mcnSeedStatusLine"></div>
       <textarea class="form-control mcn-cookie-textarea" id="mcnJoinCookiesInput"
         placeholder="Cookie 1&#10;Cookie 2&#10;Cookie 3&#10;..."
         oninput="updateMcnJoinLineCount()"></textarea>
       <div class="form-text text-muted mt-1">
-        <i class="bi bi-lightbulb me-1"></i>Mỗi dòng 1 cookie (hỗ trợ cả định dạng <code>username|cookie</code>). Hệ thống tự xoay proxy trong kho proxy để tránh bị Shopee giới hạn IP.
+        <i class="bi bi-lightbulb me-1"></i>Mỗi dòng 1 cookie (hỗ trợ cả định dạng <code>username|cookie</code>). Hệ thống tự xoay proxy và tự nâng cấp ký <strong>PhoneSign SAP</strong> cho các thị trường gắt (PH/TH/ID...).
+        <br><i class="bi bi-puzzle-fill text-warning me-1"></i><strong>SPCap Auto-Solver (90309999):</strong> Khi tài khoản bị thiếu/hết hạn chứng chỉ <code>AC_CERT_D</code>, bật <em>Tự kéo Captcha (SPCap)</em> hoặc bấm nút <strong>🧩 Giải Captcha</strong> để tự mở trình duyệt kéo slider (Clean-BG Diff + Live 2D Servo) lấy cookie tươi và kiểm tra lại ngay.
       </div>
     </div>
 
@@ -151,10 +171,25 @@
         <i class="bi bi-check2-square me-1"></i>Tham gia MCN
         <span class="badge bg-white text-success ms-1 d-none" id="mcnJoinReadyCountBadge">0</span>
       </button>
+      <button type="button" class="btn btn-warning fw-semibold text-dark px-3 py-2 d-none" id="btnMcnSolveCaptchaBatch" onclick="startMcnSolveCaptchaBatch()"
+        title="Tự động mở trình duyệt kéo Captcha (SPCap) và kiểm tra lại toàn bộ dòng đang bị Cần giải Captcha">
+        <i class="bi bi-puzzle-fill me-1"></i>Giải Captcha &amp; Check lại
+        <span class="badge bg-dark text-warning ms-1" id="mcnSolveCaptchaCountBadge">0</span>
+      </button>
       <button type="button" class="btn btn-outline-danger fw-semibold px-3 py-2 d-none" id="btnMcnJoinStop" onclick="stopMcnJoinBatch()">
         <i class="bi bi-stop-circle me-1"></i>Dừng
       </button>
-      <div class="ms-auto d-flex gap-2 flex-wrap">
+      <div class="form-check form-switch ms-2 mb-0 d-flex align-items-center gap-2">
+        <input class="form-check-input mt-0" type="checkbox" id="mcnJoinAutoCaptcha" onchange="onToggleMcnAutoCaptcha(this)">
+        <label class="form-check-label small fw-semibold text-dark" for="mcnJoinAutoCaptcha"
+          title="Khi gặp 90309999 / 418 trong lúc Check hoặc Tham gia MCN, tự khởi động Local CaptchaServer (SPCap) kéo slider lấy AC_CERT_D mới rồi thử lại">
+          🧩 Tự kéo Captcha (SPCap)
+        </label>
+      </div>
+      <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+        <span class="badge bg-light text-secondary border small" id="mcnCaptchaServerBadge" style="cursor:pointer;" onclick="refreshMcnCaptchaServerBadge()" title="Bấm để kiểm tra trạng thái Local CaptchaServer (SPCap)">
+          <i class="bi bi-cpu me-1"></i>SPCap: ...
+        </span>
         <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="btnMcnCopySummary" onclick="copyMcnJoinReport()">
           <i class="bi bi-clipboard me-1"></i>Copy báo cáo
         </button>
@@ -188,6 +223,9 @@
       </span>
       <span class="badge bg-secondary mcn-stat-pill" data-filter="no_invitation" onclick="setMcnJoinFilter('no_invitation')">
         Không có lời mời: <span id="mcnStatNoInvite">0</span>
+      </span>
+      <span class="badge bg-warning text-dark mcn-stat-pill" data-filter="captcha" onclick="setMcnJoinFilter('captcha')">
+        🛡️ Cần giải Captcha: <span id="mcnStatCaptcha">0</span>
       </span>
       <span class="badge bg-danger mcn-stat-pill" data-filter="error" onclick="setMcnJoinFilter('error')">
         Cookie lỗi / Lỗi: <span id="mcnStatError">0</span>

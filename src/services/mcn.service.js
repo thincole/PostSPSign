@@ -3,6 +3,8 @@ const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const db = require('../database/connection').getConnection();
 const User = require('../models/user.model');
+const shopeeMcnGql = require('./shopee-mcn-gql.service');
+const shopeeCaptchaService = require('./shopee-captcha.service');
 
 const COUNTRY_MCN_MAP = {
   vn: { tld: 'vn', appId: 'com.shopee.vn' },
@@ -46,11 +48,14 @@ const REQUEST_TIMEOUT_MS = 12000;
 let batchJob = {
   jobId: 0,
   running: false,
+  autoSolveCaptcha: false,
   total: 0,
   done: 0,
   active: 0,
   expiringSoon: 0,
   none: 0,
+  captcha: 0,
+  captchaSolved: 0,
   errors: 0,
   startedAt: null,
   finishedAt: null,
@@ -98,7 +103,7 @@ function parseRawProxyToAgent(raw) {
   return new HttpsProxyAgent(proxyUrl);
 }
 
-function getProxyCandidates(userRow) {
+async function getProxyCandidates(userRow) {
   const rawList = [];
   if (userRow.thread_proxy_host && userRow.thread_proxy_port) {
     const tRaw = userRow.thread_proxy_username
@@ -110,8 +115,18 @@ function getProxyCandidates(userRow) {
   if (uRaw && !rawList.includes(uRaw)) {
     rawList.push(uRaw);
   }
+  const fallbackProxies = await getRandomFallbackProxies(2).catch(() => []);
+  for (const fp of fallbackProxies) {
+    if (fp && !rawList.includes(fp)) {
+      rawList.push(fp);
+    }
+  }
   const agents = rawList.map((raw) => ({ raw, agent: parseRawProxyToAgent(raw) })).filter((x) => x.agent);
   return agents.length > 0 ? agents : [{ raw: 'direct', agent: null }];
+}
+
+function isShopeeCaptchaBlock(payload, httpStatus) {
+  return shopeeMcnGql.isShopeeCaptchaResponse(payload, httpStatus);
 }
 
 function computeDaysLeft(endTsSec) {
@@ -132,7 +147,9 @@ function isProxyTransportError(err, httpStatus) {
     code.includes('407') ||
     code.includes('PROXY') ||
     code.includes('TIMEOUT') ||
-    code.includes('SOCKET HANG UP')
+    code.includes('SOCKET HANG UP') ||
+    code.includes('EPROTO') ||
+    code.includes('ECONNABORTED')
   );
 }
 
@@ -152,6 +169,19 @@ function evaluateCommissionOrdersList(list = []) {
     if (comm > 0) validCount++;
   }
   return validCount;
+}
+
+function extractReportMcnFromOrders(list = []) {
+  for (const it of list) {
+    if (!it || typeof it !== 'object') continue;
+    const mcnName = String(it.linked_mcn_name || '').trim();
+    const mcnId = String(it.linked_mcn_id || '').trim();
+    const agreementId = String(it.mcn_agreement_id || '').trim();
+    if (mcnName || mcnId) {
+      return { mcn_name: mcnName, mcn_id: mcnId, agreement_id: agreementId };
+    }
+  }
+  return null;
 }
 
 async function fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg) {
@@ -175,7 +205,7 @@ async function fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg) {
     return { deadCookie: true, code: j1.code };
   }
   if (j1.code === 30001 || j1.code === 10001) {
-    return { ok: true, has_commission_30d: 0, commission_orders_30d: 0, notAffiliate: true };
+    return { ok: true, has_commission_30d: 0, commission_orders_30d: 0, notAffiliate: true, reportMcn: null };
   }
   if (j1.code !== 0 || !j1.data) {
     return { ok: false, status: res1.status, code: j1.code, msg: j1.msg || `HTTP ${res1.status}` };
@@ -184,6 +214,7 @@ async function fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg) {
   const totalCount = Number(j1.data.total_count || 0);
   const list1 = Array.isArray(j1.data.list) ? j1.data.list : [];
   let validCount = evaluateCommissionOrdersList(list1);
+  let reportMcn = extractReportMcnFromOrders(list1);
 
   // Rare edge case: >30 orders in 30d but the newest 30 are all cancelled/invalid -> peek page 2
   if (totalCount > 30 && validCount === 0) {
@@ -191,6 +222,9 @@ async function fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg) {
     const res2 = await axios.get(url2, { ...netCfg, headers }).catch(() => null);
     if (res2?.data?.code === 0 && Array.isArray(res2.data.data?.list)) {
       validCount += evaluateCommissionOrdersList(res2.data.data.list);
+      if (!reportMcn) {
+        reportMcn = extractReportMcnFromOrders(res2.data.data.list);
+      }
     }
   }
 
@@ -198,12 +232,14 @@ async function fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg) {
     ok: true,
     has_commission_30d: validCount > 0 ? 1 : 0,
     commission_orders_30d: totalCount,
-    valid_orders_sample: validCount
+    valid_orders_sample: validCount,
+    reportMcn
   };
 }
 
-async function fetchUserMcnInfo(userRow) {
+async function fetchUserMcnInfo(userRow, options = {}) {
   const checkedAt = Math.floor(Date.now() / 1000);
+  const autoSolveCaptcha = Boolean(options && options.autoSolveCaptcha);
   const cookie = String(userRow.cookie || '').trim();
   if (!cookie) {
     return {
@@ -220,13 +256,83 @@ async function fetchUserMcnInfo(userRow) {
 
   const { tld, appId } = getCountryMeta(userRow.country);
   const baseOrigin = `https://affiliate.shopee.${tld}`;
-  const csrfCookie = (cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
-  const candidates = getProxyCandidates(userRow);
+  let activeCookie = cookie;
+  let csrfCookie = (activeCookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+  const candidates = await getProxyCandidates(userRow);
 
   let lastErrMsg = 'Lỗi kết nối';
+  let isCaptcha = false;
+  let capturedAffId = '';
+  let commExtra = {};
+  let reportMcn = null;
+  let cookieUpdated = false;
+  let captchaSolved = false;
+
+  const persistAndBuildActiveOrNone = async (payload, gqlStatus, usedSap) => {
+    const ongoing = payload?.data?.mcnOngoingPartnershipDetailAndPendingRequest;
+    if (gqlStatus === 200 && ongoing && ongoing.partnershipDetail && Number(ongoing.partnershipDetail.endDateTimestamp) > 0) {
+      const pd = ongoing.partnershipDetail;
+      if (!capturedAffId && pd.affiliateId) {
+        capturedAffId = String(pd.affiliateId).trim();
+        if (capturedAffId) {
+          await User.updateAffiliateId(userRow.id, capturedAffId).catch(() => {});
+        }
+      }
+      const endAt = Number(pd.endDateTimestamp);
+      const daysLeft =
+        pd.displayPartnershipLeftExpiredDays !== undefined && pd.displayPartnershipLeftExpiredDays !== null
+          ? Number(pd.displayPartnershipLeftExpiredDays)
+          : computeDaysLeft(endAt);
+      const mcnName = ongoing.mcnBasicInfo?.mcnName || reportMcn?.mcn_name || '';
+
+      const info = {
+        mcn_end_at: endAt,
+        mcn_days_left: daysLeft,
+        mcn_name: mcnName,
+        mcn_status: 'active',
+        mcn_checked_at: checkedAt
+      };
+      await User.updateMcnInfo(userRow.id, info);
+      return {
+        id: userRow.id,
+        username: userRow.username,
+        affiliate_id: capturedAffId || userRow.affiliate_id || '',
+        ...commExtra,
+        ...info,
+        usedSap: !!usedSap,
+        cookieUpdated,
+        captchaSolved,
+        ...(cookieUpdated ? { cookie: activeCookie } : {})
+      };
+    }
+
+    if (gqlStatus === 200 && payload?.data && !payload?.errors) {
+      const info = {
+        mcn_end_at: null,
+        mcn_days_left: null,
+        mcn_name: '',
+        mcn_status: 'none',
+        mcn_checked_at: checkedAt
+      };
+      await User.updateMcnInfo(userRow.id, info);
+      return {
+        id: userRow.id,
+        username: userRow.username,
+        affiliate_id: capturedAffId || userRow.affiliate_id || '',
+        ...commExtra,
+        ...info,
+        usedSap: !!usedSap,
+        cookieUpdated,
+        captchaSolved,
+        ...(cookieUpdated ? { cookie: activeCookie } : {})
+      };
+    }
+
+    return null;
+  };
 
   for (let idx = 0; idx < candidates.length; idx++) {
-    const { agent } = candidates[idx];
+    const { raw: proxyRaw, agent } = candidates[idx];
     const netCfg = {
       timeout: REQUEST_TIMEOUT_MS,
       proxy: false,
@@ -235,19 +341,19 @@ async function fetchUserMcnInfo(userRow) {
     };
 
     try {
-      // Bước 1: lấy CSRF-token mới + Affiliate ID từ /api/v3/user/profile và kiểm tra hoa hồng 30 ngày song song
+      // Bước 1: lấy CSRF-token mới + Affiliate ID từ /api/v3/user/profile và kiểm tra hoa hồng 30 ngày + MCN từ report song song
       const [profRes, commProbe] = await Promise.all([
         axios.get(`${baseOrigin}/api/v3/user/profile`, {
           ...netCfg,
           headers: {
-            Cookie: cookie,
+            Cookie: activeCookie,
             'Affiliate-Program-Type': '1',
             'User-Agent': MOBILE_WEBVIEW_UA,
             'x-api-source': 'rn',
             'x-requested-with': appId
           }
         }),
-        fetchCommission30dWithNetCfg(baseOrigin, cookie, appId, netCfg).catch(() => null)
+        fetchCommission30dWithNetCfg(baseOrigin, activeCookie, appId, netCfg).catch(() => null)
       ]);
 
       if (isProxyTransportError(null, profRes.status) && idx < candidates.length - 1) {
@@ -255,16 +361,18 @@ async function fetchUserMcnInfo(userRow) {
         continue;
       }
 
-      const csrfToken = profRes.headers?.['csrf-token'] || csrfCookie;
-      let capturedAffId =
+      let csrfToken = profRes.headers?.['csrf-token'] || csrfCookie;
+      capturedAffId =
         profRes.data?.code === 0 && profRes.data?.data?.affiliate_id
           ? String(profRes.data.data.affiliate_id).trim()
           : '';
       if (capturedAffId) {
         await User.updateAffiliateId(userRow.id, capturedAffId).catch(() => {});
       }
-      let commExtra = {};
       if (commProbe && commProbe.ok) {
+        if (commProbe.reportMcn) {
+          reportMcn = commProbe.reportMcn;
+        }
         commExtra = {
           has_commission_30d: commProbe.has_commission_30d,
           commission_orders_30d: commProbe.commission_orders_30d,
@@ -273,72 +381,102 @@ async function fetchUserMcnInfo(userRow) {
         await User.updateCommissionInfo(userRow.id, commExtra).catch(() => {});
       }
 
-      // Bước 2: gọi GraphQL mobile RN lấy chi tiết hợp đồng MCN đang chạy
-      const gqlRes = await axios.post(
-        `${baseOrigin}/api/v3/gql?q=mcnOngoingPartnershipDetailAndPendingRequest`,
-        JSON.stringify({
-          operationName: 'mcnOngoingPartnershipDetailAndPendingRequest',
-          query: MCN_GQL_QUERY
-        }),
-        {
-          ...netCfg,
-          headers: {
-            'Content-Type': 'application/json; charset=UTF-8',
-            Cookie: cookie,
-            'User-Agent': MOBILE_WEBVIEW_UA,
-            'X-CSRFToken': csrfCookie,
-            'CSRF-token': csrfToken,
-            'Affiliate-Program-Type': '1',
-            'x-api-source': 'rn',
-            'x-requested-with': appId
-          }
-        }
-      );
+      // Bước 2: gọi GraphQL lấy chi tiết hợp đồng MCN (tự nâng cấp sang PhoneSign SAP nếu bị 403/418/90309999)
+      const gqlBody = {
+        operationName: 'mcnOngoingPartnershipDetailAndPendingRequest',
+        query: MCN_GQL_QUERY
+      };
+      let gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+        baseOrigin,
+        queryParam: 'mcnOngoingPartnershipDetailAndPendingRequest',
+        bodyObj: gqlBody,
+        cookie: activeCookie,
+        countryCode: userRow.country,
+        appId,
+        csrfCookie,
+        csrfToken,
+        netCfg
+      });
+      let gqlRes = gqlWrap.res;
 
       if (isProxyTransportError(null, gqlRes.status) && idx < candidates.length - 1) {
         lastErrMsg = `HTTP ${gqlRes.status}`;
         continue;
       }
 
-      const payload = gqlRes.data;
-      const ongoing = payload?.data?.mcnOngoingPartnershipDetailAndPendingRequest;
+      let payload = gqlRes.data;
+      const doneFirst = await persistAndBuildActiveOrNone(payload, gqlRes.status, gqlWrap.usedSap);
+      if (doneFirst) return doneFirst;
 
-      if (gqlRes.status === 200 && ongoing && ongoing.partnershipDetail && Number(ongoing.partnershipDetail.endDateTimestamp) > 0) {
-        const pd = ongoing.partnershipDetail;
-        if (!capturedAffId && pd.affiliateId) {
-          capturedAffId = String(pd.affiliateId).trim();
-          if (capturedAffId) {
-            await User.updateAffiliateId(userRow.id, capturedAffId).catch(() => {});
+      if (isShopeeCaptchaBlock(payload, gqlRes.status) || isShopeeCaptchaBlock(profRes.data, profRes.status)) {
+        isCaptcha = true;
+
+        // Bước 3 (tuỳ chọn): Tự động kéo Captcha bằng SPCap (Clean-BG Diff + Live Adaptive 2D Secant Servo) rồi check lại bằng PhoneSign SAP
+        if (autoSolveCaptcha) {
+          const solved = await shopeeCaptchaService.solveAccountCaptchaForCookie({
+            cookie: activeCookie,
+            country: userRow.country || 'ph',
+            proxy: proxyRaw !== 'direct' ? proxyRaw : '',
+            username: userRow.username || ''
+          });
+
+          if (solved && solved.success && solved.cookie) {
+            activeCookie = solved.cookie;
+            csrfCookie = (activeCookie.match(/csrftoken=([^;]+)/) || [])[1] || csrfCookie;
+            cookieUpdated = true;
+            captchaSolved = true;
+            await User.updateCookie(userRow.id, activeCookie).catch(() => {});
+
+            const retryProf = await axios
+              .get(`${baseOrigin}/api/v3/user/profile`, {
+                ...netCfg,
+                headers: {
+                  Cookie: activeCookie,
+                  'Affiliate-Program-Type': '1',
+                  'User-Agent': MOBILE_WEBVIEW_UA,
+                  'x-api-source': 'rn',
+                  'x-requested-with': appId
+                }
+              })
+              .catch(() => null);
+            csrfToken = retryProf?.headers?.['csrf-token'] || csrfCookie;
+
+            gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+              baseOrigin,
+              queryParam: 'mcnOngoingPartnershipDetailAndPendingRequest',
+              bodyObj: gqlBody,
+              cookie: activeCookie,
+              countryCode: userRow.country,
+              appId,
+              csrfCookie,
+              csrfToken,
+              netCfg,
+              preferSap: true
+            });
+            gqlRes = gqlWrap.res;
+            payload = gqlRes.data;
+
+            const doneAfterSolve = await persistAndBuildActiveOrNone(payload, gqlRes.status, gqlWrap.usedSap);
+            if (doneAfterSolve) return doneAfterSolve;
+
+            if (!isShopeeCaptchaBlock(payload, gqlRes.status)) {
+              isCaptcha = false;
+              lastErrMsg =
+                payload?.errors?.[0]?.message ||
+                payload?.msg ||
+                (payload?.error ? `Shopee ${payload.error}` : `HTTP ${gqlRes.status}`);
+              break;
+            }
+            lastErrMsg = `Đã kéo Captcha (${solved.message || 'OK'}) nhưng Shopee vẫn yêu cầu xác minh (HTTP ${gqlRes.status})`;
+            break;
           }
+
+          lastErrMsg = solved?.error || 'Tự kéo Captcha (SPCap) chưa thành công';
+          break;
         }
-        const endAt = Number(pd.endDateTimestamp);
-        const daysLeft =
-          pd.displayPartnershipLeftExpiredDays !== undefined && pd.displayPartnershipLeftExpiredDays !== null
-            ? Number(pd.displayPartnershipLeftExpiredDays)
-            : computeDaysLeft(endAt);
-        const mcnName = ongoing.mcnBasicInfo?.mcnName || '';
 
-        const info = {
-          mcn_end_at: endAt,
-          mcn_days_left: daysLeft,
-          mcn_name: mcnName,
-          mcn_status: 'active',
-          mcn_checked_at: checkedAt
-        };
-        await User.updateMcnInfo(userRow.id, info);
-        return { id: userRow.id, username: userRow.username, affiliate_id: capturedAffId || userRow.affiliate_id || '', ...commExtra, ...info };
-      }
-
-      if (gqlRes.status === 200 && payload?.data && !payload?.errors) {
-        const info = {
-          mcn_end_at: null,
-          mcn_days_left: null,
-          mcn_name: '',
-          mcn_status: 'none',
-          mcn_checked_at: checkedAt
-        };
-        await User.updateMcnInfo(userRow.id, info);
-        return { id: userRow.id, username: userRow.username, affiliate_id: capturedAffId || userRow.affiliate_id || '', ...commExtra, ...info };
+        lastErrMsg = 'Cần giải Captcha (90309999) — Bấm 🧩 Giải Captcha (SPCap) hoặc giải trên trình duyệt rồi lấy lại cookie mới';
+        break;
       }
 
       lastErrMsg =
@@ -355,31 +493,47 @@ async function fetchUserMcnInfo(userRow) {
     }
   }
 
-  // Giữ nguyên mcn_end_at cũ nếu trước đó đã từng kiểm tra hợp lệ
+  // Giữ nguyên mcn_end_at cũ nếu trước đó đã từng kiểm tra hợp lệ; nếu dính Captcha vẫn tận dụng tên MCN từ /api/v3/report/list (nếu có)
   const preserveEndAt = userRow.mcn_end_at && Number(userRow.mcn_end_at) > 0 ? Number(userRow.mcn_end_at) : null;
+  const fallbackMcnName =
+    (preserveEndAt ? (userRow.mcn_name || '') : '') ||
+    reportMcn?.mcn_name ||
+    userRow.mcn_name ||
+    '';
   const info = {
     mcn_end_at: preserveEndAt,
     mcn_days_left: preserveEndAt ? computeDaysLeft(preserveEndAt) : null,
-    mcn_name: preserveEndAt ? (userRow.mcn_name || '') : '',
-    mcn_status: preserveEndAt ? 'active' : 'error',
+    mcn_name: fallbackMcnName,
+    mcn_status: isCaptcha ? 'captcha' : (preserveEndAt ? 'active' : 'error'),
     mcn_checked_at: checkedAt
   };
   await User.updateMcnInfo(userRow.id, info).catch(() => {});
   return {
     id: userRow.id,
     username: userRow.username,
+    affiliate_id: capturedAffId || userRow.affiliate_id || '',
+    ...commExtra,
     ...info,
+    reportMcn,
+    isCaptcha,
+    cookieUpdated,
+    captchaSolved,
+    ...(cookieUpdated ? { cookie: activeCookie } : {}),
     error: lastErrMsg
   };
 }
 
-async function checkUserMcnById(userId) {
+async function checkUserMcnById(userId, options = {}) {
   await User.ensureMcnColumns();
   const rows = await User.getForMcnCheck([Number(userId)]);
   if (!rows || rows.length === 0) {
     throw new Error('Không tìm thấy tài khoản');
   }
-  return await fetchUserMcnInfo(rows[0]);
+  return await fetchUserMcnInfo(rows[0], options);
+}
+
+async function solveMcnCaptchaForUser(userId) {
+  return await checkUserMcnById(userId, { autoSolveCaptcha: true });
 }
 
 function getBatchStatus(sinceIndex = 0) {
@@ -387,11 +541,14 @@ function getBatchStatus(sinceIndex = 0) {
   return {
     jobId: batchJob.jobId,
     running: batchJob.running,
+    autoSolveCaptcha: !!batchJob.autoSolveCaptcha,
     total: batchJob.total,
     done: batchJob.done,
     active: batchJob.active,
     expiringSoon: batchJob.expiringSoon,
     none: batchJob.none,
+    captcha: batchJob.captcha,
+    captchaSolved: batchJob.captchaSolved || 0,
     errors: batchJob.errors,
     startedAt: batchJob.startedAt,
     finishedAt: batchJob.finishedAt,
@@ -400,12 +557,13 @@ function getBatchStatus(sinceIndex = 0) {
   };
 }
 
-async function startBatchMcnCheck(userIds = []) {
+async function startBatchMcnCheck(userIds = [], options = {}) {
   await User.ensureMcnColumns();
   if (batchJob.running) {
     return { alreadyRunning: true, ...getBatchStatus(0) };
   }
 
+  const autoSolveCaptcha = Boolean(options && options.autoSolveCaptcha);
   const cleanIds = Array.isArray(userIds)
     ? userIds.map((v) => parseInt(v, 10)).filter((v) => !isNaN(v) && v > 0)
     : [];
@@ -414,11 +572,14 @@ async function startBatchMcnCheck(userIds = []) {
   batchJob = {
     jobId: Date.now(),
     running: true,
+    autoSolveCaptcha,
     total: rows.length,
     done: 0,
     active: 0,
     expiringSoon: 0,
     none: 0,
+    captcha: 0,
+    captchaSolved: 0,
     errors: 0,
     startedAt: Date.now(),
     finishedAt: null,
@@ -434,14 +595,19 @@ async function startBatchMcnCheck(userIds = []) {
   // Chạy pool song song trong background để tránh timeout HTTP khi quét hàng trăm tài khoản
   (async () => {
     let cursor = 0;
-    const workerCount = Math.min(CONCURRENCY, rows.length);
+    const workerCount = Math.min(autoSolveCaptcha ? 3 : CONCURRENCY, rows.length);
     const workers = Array.from({ length: workerCount }, async () => {
       while (true) {
         const current = cursor++;
         if (current >= rows.length) break;
-        const result = await fetchUserMcnInfo(rows[current]);
+        const result = await fetchUserMcnInfo(rows[current], { autoSolveCaptcha });
         batchJob.done++;
-        if (result.error) {
+        if (result.captchaSolved) {
+          batchJob.captchaSolved++;
+        }
+        if (result.mcn_status === 'captcha' || result.isCaptcha) {
+          batchJob.captcha++;
+        } else if (result.error) {
           batchJob.errors++;
         } else if (result.mcn_status === 'active' && result.mcn_end_at) {
           batchJob.active++;
@@ -1144,6 +1310,9 @@ async function startBatchCheckCommission({ country = 'all', userIds = [], onlyUn
 
 module.exports = {
   checkUserMcnById,
+  solveMcnCaptchaForUser,
+  fetchUserMcnInfo,
+  fetchCommission30dWithNetCfg,
   fetchShopeeUsernameById,
   fetchAffiliateIdById,
   checkUserCommission30dById,

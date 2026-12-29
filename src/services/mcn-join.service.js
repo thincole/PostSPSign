@@ -2,6 +2,9 @@ const axios = require('axios');
 const { HttpsProxyAgent } = require('https-proxy-agent');
 const { SocksProxyAgent } = require('socks-proxy-agent');
 const db = require('../database/connection');
+const User = require('../models/user.model');
+const shopeeMcnGql = require('./shopee-mcn-gql.service');
+const shopeeCaptchaService = require('./shopee-captcha.service');
 
 const COUNTRY_MCN_MAP = {
   vn: { code: 'vn', label: 'Vietnam', tld: 'vn', appId: 'com.shopee.vn' },
@@ -108,6 +111,7 @@ let batchJob = {
     joined: 0,
     inMcn: 0,
     noInvitation: 0,
+    captcha: 0,
     cookieError: 0,
     error: 0
   },
@@ -260,7 +264,53 @@ function parseCookieLines(rawText) {
   return items;
 }
 
-function normalizeCookieError(gqlPayload, profPayload, httpStatus) {
+function syncFreshCookieToUsersDb(oldCookie, newCookie) {
+  return new Promise((resolve) => {
+    try {
+      const m =
+        String(newCookie || '').match(/(?:^|;\s*)SPC_U=(\d+)/) ||
+        String(oldCookie || '').match(/(?:^|;\s*)SPC_U=(\d+)/);
+      if (!m || !m[1]) return resolve(0);
+      const spcU = m[1];
+      const conn = db.getConnection();
+      if (!conn) return resolve(0);
+      conn.all(
+        'SELECT id FROM users WHERE cookie LIKE ?',
+        [`%SPC_U=${spcU}%`],
+        async (err, rows) => {
+          if (err || !Array.isArray(rows) || rows.length === 0) return resolve(0);
+          let updated = 0;
+          for (const r of rows) {
+            try {
+              await User.updateCookie(r.id, newCookie);
+              updated++;
+            } catch (_) {}
+          }
+          resolve(updated);
+        }
+      );
+    } catch (_) {
+      resolve(0);
+    }
+  });
+}
+
+function applySeedCookieForCountry(countryCode, seedCookie) {
+  const raw = String(seedCookie || '').trim();
+  if (!raw) return false;
+  const cc = getCountryMeta(countryCode).code;
+  let acVal = shopeeMcnGql.extractAcCertD(raw);
+  // Hỗ trợ dán trực tiếp chuỗi giá trị AC_CERT_D trần (bắt đầu bằng gqR...) hoặc nguyên dòng cookie đầy đủ
+  if (!acVal && !raw.includes('=') && raw.length >= 100) {
+    acVal = raw;
+  }
+  if (acVal && acVal.length >= 100) {
+    return shopeeMcnGql.cacheAcCertD(cc, acVal, 'user_seed');
+  }
+  return false;
+}
+
+function normalizeCookieError(gqlPayload, profPayload, httpStatus, extra = {}) {
   const err0 = gqlPayload?.errors?.[0];
   const extCode = String(err0?.extensions?.code || '');
   const msg = String(err0?.message || gqlPayload?.msg || profPayload?.msg || '');
@@ -269,13 +319,30 @@ function normalizeCookieError(gqlPayload, profPayload, httpStatus) {
     /cookie\s*incorrect|not\s*login|unauth|invalid\s*cookie|login\s*required/i.test(msg) ||
     httpStatus === 401
   ) {
-    return { isCookieError: true, message: 'Cookie hết hạn hoặc sai thị trường' };
+    return { isCookieError: true, isCaptcha: false, isHardWhiteCaptcha: false, message: 'Cookie hết hạn hoặc sai thị trường' };
   }
-  if (gqlPayload?.error === 90309999 || httpStatus === 403) {
-    return { isCookieError: false, message: `Shopee chặn yêu cầu (HTTP ${httpStatus})` };
+  if (
+    shopeeMcnGql.isShopeeCaptchaResponse(gqlPayload, httpStatus) ||
+    shopeeMcnGql.isShopeeCaptchaResponse(profPayload, httpStatus)
+  ) {
+    const actionType = Number(gqlPayload?.action_type ?? gqlPayload?.['0'] ?? 0);
+    const isHardWhite = actionType === 2 && Boolean(extra.triedSharedAcCert);
+    return {
+      isCookieError: false,
+      isCaptcha: true,
+      isHardWhiteCaptcha: isHardWhite,
+      message: isHardWhite
+        ? 'Captcha trắng cứng cấp TK (action_type=2) — Shopee khóa trực tiếp UID này (không nhận AC_CERT_D mồi, kể cả trên mcn.toolshopee.vn)'
+        : 'Cần giải Captcha (90309999) — Dán 1 cookie mồi có AC_CERT_D tươi cùng thị trường hoặc bấm 🧩 Giải Captcha (SPCap)'
+    };
+  }
+  if (httpStatus === 403) {
+    return { isCookieError: false, isCaptcha: false, isHardWhiteCaptcha: false, message: `Shopee chặn yêu cầu (HTTP ${httpStatus})` };
   }
   return {
     isCookieError: false,
+    isCaptcha: false,
+    isHardWhiteCaptcha: false,
     message: msg || (gqlPayload?.error ? `Shopee error ${gqlPayload.error}` : `HTTP ${httpStatus}`)
   };
 }
@@ -441,127 +508,220 @@ function extractOngoingMcn(gqlData) {
   };
 }
 
-async function checkCookieInvitation(item, countryCode, proxyPool = []) {
+async function checkCookieInvitation(item, countryCode, proxyPool = [], options = {}) {
   const { tld, appId, code } = getCountryMeta(countryCode);
   const baseOrigin = `https://affiliate.shopee.${tld}`;
-  const cookie = String(item.cookie || '').trim();
+  const autoSolveCaptcha = Boolean(options && options.autoSolveCaptcha);
+  const preferSap = Boolean(options && options.preferSap);
+  let activeCookie = String(item.cookie || '').trim();
   const baseResult = {
     idx: item.idx,
     label: item.label || '',
-    cookiePreview: item.cookiePreview || (cookie.length > 42 ? cookie.slice(0, 42) + '...' : cookie),
+    cookiePreview: item.cookiePreview || (activeCookie.length > 42 ? activeCookie.slice(0, 42) + '...' : activeCookie),
     country: code,
     username: '',
     affiliateId: '',
-    status: 'error', // 'has_invitation' | 'in_mcn' | 'no_invitation' | 'cookie_error' | 'error'
+    status: 'error', // 'has_invitation' | 'in_mcn' | 'no_invitation' | 'captcha' | 'cookie_error' | 'error'
     invitations: [],
     ongoingMcn: null,
     pendingRequestCount: 0,
     joinStatus: null, // null | 'joined' | 'failed'
+    usedSap: false,
+    usedSharedAcCert: false,
+    captchaSolved: false,
+    cookieUpdated: false,
     message: ''
   };
 
-  if (!cookie || !cookie.includes('=')) {
+  if (!activeCookie || !activeCookie.includes('=')) {
     return { ...baseResult, status: 'cookie_error', message: 'Cookie không hợp lệ' };
   }
 
+  const gqlBody = {
+    operationName: 'mcnPendingPartnershipInvitationList',
+    query: MCN_CHECK_INVITE_QUERY,
+    variables: {
+      pagination: {
+        pageNum: '1',
+        pageSize: '20'
+      }
+    }
+  };
+
   const candidates = buildProxyCandidates(proxyPool, item.idx || 0);
-  let lastErr = { isCookieError: false, message: 'Lỗi kết nối' };
+  let lastErr = { isCookieError: false, isCaptcha: false, message: 'Lỗi kết nối' };
+  let lastProf = null;
+  let captchaSolved = false;
+  let cookieUpdated = false;
+
+  const parseSuccessPayload = (payload, prof, usedSap, usedSharedAcCert = false) => {
+    const invitations = extractInvitations(payload.data);
+    const ongoingMcn = extractOngoingMcn(payload.data);
+    const pendingRequestCount = Number(payload.data?.mcnEntryPointInfo?.pendingRequestCount || invitations.length);
+    const username = prof?.username || item.label || (prof?.affiliateId ? `Aff#${prof.affiliateId}` : '');
+    const affiliateId = prof?.affiliateId || '';
+    const extraFlags = { usedSap: !!usedSap, usedSharedAcCert: !!usedSharedAcCert, captchaSolved, cookieUpdated };
+
+    if (invitations.length > 0) {
+      return {
+        ...baseResult,
+        ...extraFlags,
+        username,
+        affiliateId,
+        status: 'has_invitation',
+        invitations,
+        ongoingMcn,
+        pendingRequestCount,
+        message: `Có ${invitations.length} lời mời đang chờ (${invitations.map((x) => x.mcnName).join(', ')})`
+      };
+    }
+
+    if (ongoingMcn) {
+      return {
+        ...baseResult,
+        ...extraFlags,
+        username,
+        affiliateId,
+        status: 'in_mcn',
+        invitations: [],
+        ongoingMcn,
+        pendingRequestCount: 0,
+        message: `Đang trong MCN: ${ongoingMcn.mcnName || ongoingMcn.mcnId} (còn ${ongoingMcn.daysLeft} ngày)`
+      };
+    }
+
+    if (payload?.errors?.length) {
+      const parsedErr = normalizeCookieError(payload, prof?.raw, 200);
+      return {
+        ...baseResult,
+        ...extraFlags,
+        username,
+        affiliateId,
+        status: parsedErr.isCaptcha ? 'captcha' : (parsedErr.isCookieError ? 'cookie_error' : 'error'),
+        message: parsedErr.message
+      };
+    }
+
+    return {
+      ...baseResult,
+      ...extraFlags,
+      username,
+      affiliateId,
+      status: 'no_invitation',
+      invitations: [],
+      ongoingMcn: null,
+      pendingRequestCount: 0,
+      message: 'Không có lời mời MCN nào'
+    };
+  };
 
   for (let c = 0; c < candidates.length; c++) {
+    const proxyRaw = candidates[c].raw;
     const netCfg = buildNetConfig(candidates[c].agent);
     try {
-      const prof = await fetchProfileAndCsrf(baseOrigin, appId, cookie, netCfg);
+      let prof = await fetchProfileAndCsrf(baseOrigin, appId, activeCookie, netCfg);
       if (isProxyTransportError(null, prof.status) && c < candidates.length - 1) {
-        lastErr = { isCookieError: false, message: `HTTP ${prof.status}` };
+        lastErr = { isCookieError: false, isCaptcha: false, message: `HTTP ${prof.status}` };
         continue;
       }
+      lastProf = prof;
 
-      const gqlRes = await axios.post(
-        `${baseOrigin}/api/v3/gql?q=mcnPendingPartnershipInvitationList`,
-        JSON.stringify({
-          operationName: 'mcnPendingPartnershipInvitationList',
-          query: MCN_CHECK_INVITE_QUERY,
-          variables: {
-            pagination: {
-              pageNum: '1',
-              pageSize: '20'
-            }
-          }
-        }),
-        {
-          ...netCfg,
-          headers: buildRnHeaders(cookie, appId, prof.csrfCookie, prof.csrfToken, true)
-        }
-      );
+      let gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+        baseOrigin,
+        queryParam: 'mcnPendingPartnershipInvitationList',
+        bodyObj: gqlBody,
+        cookie: activeCookie,
+        countryCode: code,
+        appId,
+        csrfCookie: prof.csrfCookie,
+        csrfToken: prof.csrfToken,
+        netCfg,
+        preferSap
+      });
+      let gqlRes = gqlWrap.res;
 
       if (isProxyTransportError(null, gqlRes.status) && c < candidates.length - 1) {
-        lastErr = { isCookieError: false, message: `HTTP ${gqlRes.status}` };
+        lastErr = { isCookieError: false, isCaptcha: false, message: `HTTP ${gqlRes.status}` };
         continue;
       }
 
-      const payload = gqlRes.data;
+      let payload = gqlRes.data;
       if (gqlRes.status === 200 && payload?.data) {
-        const invitations = extractInvitations(payload.data);
-        const ongoingMcn = extractOngoingMcn(payload.data);
-        const pendingRequestCount = Number(payload.data?.mcnEntryPointInfo?.pendingRequestCount || invitations.length);
-
-        const username = prof.username || item.label || (prof.affiliateId ? `Aff#${prof.affiliateId}` : '');
-        const affiliateId = prof.affiliateId || '';
-
-        if (invitations.length > 0) {
-          return {
-            ...baseResult,
-            username,
-            affiliateId,
-            status: 'has_invitation',
-            invitations,
-            ongoingMcn,
-            pendingRequestCount,
-            message: `Có ${invitations.length} lời mời đang chờ (${invitations.map((x) => x.mcnName).join(', ')})`
-          };
+        const resParsed = parseSuccessPayload(payload, prof, gqlWrap.usedSap, gqlWrap.usedSharedAcCert);
+        if (resParsed.status !== 'captcha' || !autoSolveCaptcha) {
+          return resParsed;
         }
-
-        if (ongoingMcn) {
-          return {
-            ...baseResult,
-            username,
-            affiliateId,
-            status: 'in_mcn',
-            invitations: [],
-            ongoingMcn,
-            pendingRequestCount: 0,
-            message: `Đang trong MCN: ${ongoingMcn.mcnName || ongoingMcn.mcnId} (còn ${ongoingMcn.daysLeft} ngày)`
-          };
-        }
-
-        // Nếu cả profile lẫn gql đều rỗng hoàn toàn và có lỗi cookie trong errors
-        if (payload?.errors?.length) {
-          const parsedErr = normalizeCookieError(payload, prof.raw, gqlRes.status);
-          return {
-            ...baseResult,
-            username,
-            affiliateId,
-            status: parsedErr.isCookieError ? 'cookie_error' : 'error',
-            message: parsedErr.message
-          };
-        }
-
-        return {
-          ...baseResult,
-          username,
-          affiliateId,
-          status: 'no_invitation',
-          invitations: [],
-          ongoingMcn: null,
-          pendingRequestCount: 0,
-          message: 'Không có lời mời MCN nào'
-        };
+        lastErr = { isCookieError: false, isCaptcha: true, message: resParsed.message };
+      } else {
+        lastErr = normalizeCookieError(payload, prof.raw, gqlRes.status, {
+          triedSharedAcCert: Boolean(shopeeMcnGql.getCachedAcCertD(code))
+        });
       }
 
-      lastErr = normalizeCookieError(payload, prof.raw, gqlRes.status);
+      // Tự động kéo Captcha bằng SPCap nếu dính 90309999 / 418 và đã bật autoSolveCaptcha
+      if (lastErr.isCaptcha && autoSolveCaptcha) {
+        const solved = await shopeeCaptchaService.solveAccountCaptchaForCookie({
+          cookie: activeCookie,
+          country: code,
+          proxy: proxyRaw !== 'direct' ? proxyRaw : '',
+          username: prof.username || item.label || ''
+        });
+
+        if (solved && solved.success && solved.cookie) {
+          const oldCookie = activeCookie;
+          activeCookie = solved.cookie;
+          item.cookie = activeCookie;
+          item.cookiePreview = activeCookie.length > 42 ? activeCookie.slice(0, 42) + '...' : activeCookie;
+          baseResult.cookiePreview = item.cookiePreview;
+          captchaSolved = true;
+          cookieUpdated = true;
+
+          if (item.idx && sessionCookieMap.has(Number(item.idx))) {
+            const cached = sessionCookieMap.get(Number(item.idx));
+            sessionCookieMap.set(Number(item.idx), {
+              ...cached,
+              cookie: activeCookie,
+              cookiePreview: item.cookiePreview
+            });
+          }
+          await syncFreshCookieToUsersDb(oldCookie, activeCookie);
+
+          prof = await fetchProfileAndCsrf(baseOrigin, appId, activeCookie, netCfg).catch(() => prof);
+          lastProf = prof;
+
+          gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+            baseOrigin,
+            queryParam: 'mcnPendingPartnershipInvitationList',
+            bodyObj: gqlBody,
+            cookie: activeCookie,
+            countryCode: code,
+            appId,
+            csrfCookie: prof.csrfCookie,
+            csrfToken: prof.csrfToken,
+            netCfg,
+            preferSap: true
+          });
+          gqlRes = gqlWrap.res;
+          payload = gqlRes.data;
+
+          if (gqlRes.status === 200 && payload?.data) {
+            return parseSuccessPayload(payload, prof, gqlWrap.usedSap, gqlWrap.usedSharedAcCert);
+          }
+          lastErr = normalizeCookieError(payload, prof.raw, gqlRes.status);
+          if (lastErr.isCaptcha) {
+            lastErr.message = `Đã kéo Captcha (${solved.message || 'OK'}) nhưng Shopee vẫn chặn (HTTP ${gqlRes.status})`;
+          }
+        } else {
+          lastErr = {
+            isCookieError: false,
+            isCaptcha: true,
+            message: solved?.error || 'Tự kéo Captcha (SPCap) chưa thành công'
+          };
+        }
+      }
       break;
     } catch (err) {
-      lastErr = { isCookieError: false, message: err.code || err.message || 'Lỗi kết nối' };
+      lastErr = { isCookieError: false, isCaptcha: false, message: err.code || err.message || 'Lỗi kết nối' };
       if (isProxyTransportError(err, null) && c < candidates.length - 1) {
         continue;
       }
@@ -571,63 +731,90 @@ async function checkCookieInvitation(item, countryCode, proxyPool = []) {
 
   return {
     ...baseResult,
-    status: lastErr.isCookieError ? 'cookie_error' : 'error',
+    username: lastProf?.username || item.label || (lastProf?.affiliateId ? `Aff#${lastProf.affiliateId}` : ''),
+    affiliateId: lastProf?.affiliateId || '',
+    captchaSolved,
+    cookieUpdated,
+    status: lastErr.isCaptcha ? 'captcha' : (lastErr.isCookieError ? 'cookie_error' : 'error'),
     message: lastErr.message
   };
 }
 
-async function acceptSingleInvitation({ country, cookie, requestId, mcnId, requestType = 'InvitationRequest', proxyPool = [], seedIdx = 0 }) {
-  const { tld, appId } = getCountryMeta(country);
+async function acceptSingleInvitation({
+  country,
+  cookie,
+  requestId,
+  mcnId,
+  requestType = 'InvitationRequest',
+  proxyPool = [],
+  seedIdx = 0,
+  autoSolveCaptcha = false,
+  username = ''
+}) {
+  const { tld, appId, code } = getCountryMeta(country);
   const baseOrigin = `https://affiliate.shopee.${tld}`;
-  const cleanCookie = String(cookie || '').trim();
-  if (!cleanCookie) {
-    return { success: false, isCookieError: true, message: 'Thiếu cookie' };
+  let activeCookie = String(cookie || '').trim();
+  if (!activeCookie) {
+    return { success: false, isCookieError: true, isCaptcha: false, message: 'Thiếu cookie' };
   }
   if (!requestId || !mcnId) {
-    return { success: false, isCookieError: false, message: 'Thiếu requestId hoặc mcnId' };
+    return { success: false, isCookieError: false, isCaptcha: false, message: 'Thiếu requestId hoặc mcnId' };
   }
 
+  const gqlBody = {
+    operationName: 'mcnKOLReplyToMCNRequest',
+    query: MCN_REPLY_MUTATION,
+    variables: {
+      requestId: String(requestId),
+      mcnId: String(mcnId),
+      isAccept: true,
+      requestType: String(requestType || 'InvitationRequest')
+    }
+  };
+
   const candidates = buildProxyCandidates(proxyPool, seedIdx);
-  let lastErr = { isCookieError: false, message: 'Lỗi kết nối' };
+  let lastErr = { isCookieError: false, isCaptcha: false, message: 'Lỗi kết nối' };
+  let captchaSolved = false;
+  let cookieUpdated = false;
 
   for (let c = 0; c < candidates.length; c++) {
+    const proxyRaw = candidates[c].raw;
     const netCfg = buildNetConfig(candidates[c].agent);
     try {
-      const prof = await fetchProfileAndCsrf(baseOrigin, appId, cleanCookie, netCfg);
+      let prof = await fetchProfileAndCsrf(baseOrigin, appId, activeCookie, netCfg);
       if (isProxyTransportError(null, prof.status) && c < candidates.length - 1) {
-        lastErr = { isCookieError: false, message: `HTTP ${prof.status}` };
+        lastErr = { isCookieError: false, isCaptcha: false, message: `HTTP ${prof.status}` };
         continue;
       }
 
-      const gqlRes = await axios.post(
-        `${baseOrigin}/api/v3/gql?q=mcnKOLReplyToMCNRequest`,
-        JSON.stringify({
-          operationName: 'mcnKOLReplyToMCNRequest',
-          query: MCN_REPLY_MUTATION,
-          variables: {
-            requestId: String(requestId),
-            mcnId: String(mcnId),
-            isAccept: true,
-            requestType: String(requestType || 'InvitationRequest')
-          }
-        }),
-        {
-          ...netCfg,
-          headers: buildRnHeaders(cleanCookie, appId, prof.csrfCookie, prof.csrfToken, true)
-        }
-      );
+      let gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+        baseOrigin,
+        queryParam: 'mcnKOLReplyToMCNRequest',
+        bodyObj: gqlBody,
+        cookie: activeCookie,
+        countryCode: code,
+        appId,
+        csrfCookie: prof.csrfCookie,
+        csrfToken: prof.csrfToken,
+        netCfg
+      });
+      let gqlRes = gqlWrap.res;
 
       if (isProxyTransportError(null, gqlRes.status) && c < candidates.length - 1) {
-        lastErr = { isCookieError: false, message: `HTTP ${gqlRes.status}` };
+        lastErr = { isCookieError: false, isCaptcha: false, message: `HTTP ${gqlRes.status}` };
         continue;
       }
 
-      const payload = gqlRes.data;
-      const reply = payload?.data?.mcnKOLReplyToMCNRequest;
+      let payload = gqlRes.data;
+      let reply = payload?.data?.mcnKOLReplyToMCNRequest;
       if (gqlRes.status === 200 && reply && reply.isSuccess === true) {
         return {
           success: true,
           isCookieError: false,
+          isCaptcha: false,
+          usedSap: !!gqlWrap.usedSap,
+          captchaSolved,
+          cookieUpdated,
           username: prof.username || '',
           affiliateId: prof.affiliateId || '',
           message: 'Đã chấp nhận tham gia MCN thành công'
@@ -635,12 +822,66 @@ async function acceptSingleInvitation({ country, cookie, requestId, mcnId, reque
       }
 
       lastErr = normalizeCookieError(payload, prof.raw, gqlRes.status);
+      if (lastErr.isCaptcha && autoSolveCaptcha) {
+        const solved = await shopeeCaptchaService.solveAccountCaptchaForCookie({
+          cookie: activeCookie,
+          country: code,
+          proxy: proxyRaw !== 'direct' ? proxyRaw : '',
+          username: prof.username || username || ''
+        });
+        if (solved && solved.success && solved.cookie) {
+          const oldCookie = activeCookie;
+          activeCookie = solved.cookie;
+          captchaSolved = true;
+          cookieUpdated = true;
+          await syncFreshCookieToUsersDb(oldCookie, activeCookie);
+
+          prof = await fetchProfileAndCsrf(baseOrigin, appId, activeCookie, netCfg).catch(() => prof);
+          gqlWrap = await shopeeMcnGql.postAffiliateMcnGql({
+            baseOrigin,
+            queryParam: 'mcnKOLReplyToMCNRequest',
+            bodyObj: gqlBody,
+            cookie: activeCookie,
+            countryCode: code,
+            appId,
+            csrfCookie: prof.csrfCookie,
+            csrfToken: prof.csrfToken,
+            netCfg,
+            preferSap: true
+          });
+          gqlRes = gqlWrap.res;
+          payload = gqlRes.data;
+          reply = payload?.data?.mcnKOLReplyToMCNRequest;
+          if (gqlRes.status === 200 && reply && reply.isSuccess === true) {
+            return {
+              success: true,
+              isCookieError: false,
+              isCaptcha: false,
+              usedSap: !!gqlWrap.usedSap,
+              captchaSolved: true,
+              cookieUpdated: true,
+              newCookie: activeCookie,
+              username: prof.username || '',
+              affiliateId: prof.affiliateId || '',
+              message: 'Đã tự giải Captcha (SPCap) & chấp nhận tham gia MCN thành công'
+            };
+          }
+          lastErr = normalizeCookieError(payload, prof.raw, gqlRes.status);
+        } else {
+          lastErr = {
+            isCookieError: false,
+            isCaptcha: true,
+            message: solved?.error || 'Tự kéo Captcha (SPCap) chưa thành công'
+          };
+        }
+      }
+
       if (gqlRes.status === 200 && reply && reply.isSuccess === false && !payload?.errors?.length) {
-        lastErr = { isCookieError: false, message: 'Shopee từ chối chấp nhận lời mời (isSuccess=false)' };
+        lastErr = { isCookieError: false, isCaptcha: false, message: 'Shopee từ chối chấp nhận lời mời (isSuccess=false)' };
       }
       break;
     } catch (err) {
-      lastErr = { isCookieError: false, message: err.code || err.message || 'Lỗi kết nối' };
+      lastErr = { isCookieError: false, isCaptcha: false, message: err.code || err.message || 'Lỗi kết nối' };
       if (isProxyTransportError(err, null) && c < candidates.length - 1) {
         continue;
       }
@@ -651,6 +892,10 @@ async function acceptSingleInvitation({ country, cookie, requestId, mcnId, reque
   return {
     success: false,
     isCookieError: lastErr.isCookieError,
+    isCaptcha: !!lastErr.isCaptcha,
+    captchaSolved,
+    cookieUpdated,
+    ...(cookieUpdated ? { newCookie: activeCookie } : {}),
     message: lastErr.message
   };
 }
@@ -690,6 +935,8 @@ function tallyStatus(result) {
     batchJob.stats.inMcn++;
   } else if (result.status === 'no_invitation') {
     batchJob.stats.noInvitation++;
+  } else if (result.status === 'captcha') {
+    batchJob.stats.captcha++;
   } else if (result.status === 'cookie_error') {
     batchJob.stats.cookieError++;
   } else {
@@ -697,7 +944,7 @@ function tallyStatus(result) {
   }
 }
 
-async function startCheckBatch({ country, cookiesText }) {
+async function startCheckBatch({ country, cookiesText, seedCookie = '', autoSolveCaptcha = false }) {
   if (batchJob.running) {
     return { alreadyRunning: true, ...getBatchStatus(0) };
   }
@@ -708,6 +955,7 @@ async function startCheckBatch({ country, cookiesText }) {
   }
 
   const meta = getCountryMeta(country);
+  applySeedCookieForCountry(meta.code, seedCookie);
   sessionCookieMap = new Map();
   for (const it of items) {
     sessionCookieMap.set(it.idx, it);
@@ -727,6 +975,7 @@ async function startCheckBatch({ country, cookiesText }) {
       joined: 0,
       inMcn: 0,
       noInvitation: 0,
+      captcha: 0,
       cookieError: 0,
       error: 0
     },
@@ -746,7 +995,7 @@ async function startCheckBatch({ country, cookiesText }) {
       const item = items[i];
       let res;
       try {
-        res = await checkCookieInvitation(item, meta.code, proxyPool);
+        res = await checkCookieInvitation(item, meta.code, proxyPool, { autoSolveCaptcha: Boolean(autoSolveCaptcha) });
       } catch (e) {
         res = {
           idx: item.idx,
@@ -770,7 +1019,7 @@ async function startCheckBatch({ country, cookiesText }) {
     }
   };
 
-  const workerCount = Math.min(CONCURRENCY, items.length);
+  const workerCount = Math.min(autoSolveCaptcha ? 3 : CONCURRENCY, items.length);
   Promise.all(Array.from({ length: workerCount }, () => worker())).finally(() => {
     if (batchJob.jobId === jobId) {
       batchJob.running = false;
@@ -781,12 +1030,13 @@ async function startCheckBatch({ country, cookiesText }) {
   return { alreadyRunning: false, ...getBatchStatus(0) };
 }
 
-async function startAcceptBatch({ country, cookiesText, targets }) {
+async function startAcceptBatch({ country, cookiesText, targets, seedCookie = '', autoSolveCaptcha = false }) {
   if (batchJob.running) {
     return { alreadyRunning: true, ...getBatchStatus(0) };
   }
 
   const meta = getCountryMeta(country);
+  applySeedCookieForCountry(meta.code, seedCookie);
   let workItems = [];
 
   // Trường hợp 1: Frontend gửi danh sách targets đã check sẵn ({ idx, requestId, mcnId, requestType, mcnName, username, affiliateId, cookie? })
@@ -849,6 +1099,7 @@ async function startAcceptBatch({ country, cookiesText, targets }) {
       joined: 0,
       inMcn: 0,
       noInvitation: 0,
+      captcha: 0,
       cookieError: 0,
       error: 0
     },
@@ -873,7 +1124,7 @@ async function startAcceptBatch({ country, cookiesText, targets }) {
         let checkRes = null;
 
         if (!invite) {
-          checkRes = await checkCookieInvitation(item, meta.code, proxyPool);
+          checkRes = await checkCookieInvitation(item, meta.code, proxyPool, { autoSolveCaptcha: Boolean(autoSolveCaptcha) });
           if (checkRes.status !== 'has_invitation' || !checkRes.invitations.length) {
             res = checkRes;
           } else {
@@ -889,8 +1140,14 @@ async function startAcceptBatch({ country, cookiesText, targets }) {
             mcnId: invite.mcnId,
             requestType: invite.requestType || 'InvitationRequest',
             proxyPool,
-            seedIdx: item.idx
+            seedIdx: item.idx,
+            autoSolveCaptcha: Boolean(autoSolveCaptcha),
+            username: checkRes?.username || item.username || item.label || ''
           });
+          if (acceptRes.newCookie && item.idx && sessionCookieMap.has(Number(item.idx))) {
+            const cached = sessionCookieMap.get(Number(item.idx));
+            sessionCookieMap.set(Number(item.idx), { ...cached, cookie: acceptRes.newCookie });
+          }
 
           const username = acceptRes.username || checkRes?.username || item.username || item.label || '';
           const affiliateId = acceptRes.affiliateId || checkRes?.affiliateId || item.affiliateId || '';
@@ -902,12 +1159,20 @@ async function startAcceptBatch({ country, cookiesText, targets }) {
             country: meta.code,
             username,
             affiliateId,
-            status: acceptRes.success ? 'joined' : acceptRes.isCookieError ? 'cookie_error' : 'error',
+            status: acceptRes.success
+              ? 'joined'
+              : acceptRes.isCaptcha
+              ? 'captcha'
+              : acceptRes.isCookieError
+              ? 'cookie_error'
+              : 'error',
             invitations: checkRes?.invitations || [invite],
             ongoingMcn: checkRes?.ongoingMcn || null,
             pendingRequestCount: acceptRes.success ? 0 : (checkRes?.pendingRequestCount || 1),
             joinStatus: acceptRes.success ? 'joined' : 'failed',
             joinedMcnName: acceptRes.success ? invite.mcnName : '',
+            captchaSolved: Boolean(acceptRes.captchaSolved || checkRes?.captchaSolved),
+            cookieUpdated: Boolean(acceptRes.cookieUpdated || checkRes?.cookieUpdated),
             message: acceptRes.success
               ? `Đã tham gia MCN: ${invite.mcnName} (ID: ${invite.mcnId})`
               : `Tham gia thất bại (${invite.mcnName}): ${acceptRes.message}`
@@ -948,30 +1213,218 @@ async function startAcceptBatch({ country, cookiesText, targets }) {
   return { alreadyRunning: false, ...getBatchStatus(0) };
 }
 
-async function acceptOneBySession({ idx, country, cookie, requestId, mcnId, requestType }) {
+async function acceptOneBySession({ idx, country, cookie, seedCookie = '', requestId, mcnId, requestType, autoSolveCaptcha = false }) {
+  applySeedCookieForCountry(country, seedCookie);
   const cached = sessionCookieMap.get(Number(idx));
   const finalCookie = String(cookie || cached?.cookie || '').trim();
   if (!finalCookie) {
     throw new Error('Không tìm thấy cookie cho dòng này — vui lòng Check lời mời lại');
   }
   const proxyPool = await loadProxyPool();
-  return await acceptSingleInvitation({
+  const res = await acceptSingleInvitation({
     country,
     cookie: finalCookie,
     requestId,
     mcnId,
     requestType: requestType || 'InvitationRequest',
     proxyPool,
-    seedIdx: Number(idx) || 0
+    seedIdx: Number(idx) || 0,
+    autoSolveCaptcha: Boolean(autoSolveCaptcha),
+    username: cached?.label || ''
   });
+  if (res.newCookie && cached) {
+    sessionCookieMap.set(Number(idx), { ...cached, cookie: res.newCookie });
+  }
+  return res;
+}
+
+async function solveCaptchaOneBySession({ idx, country, cookie }) {
+  const numIdx = Number(idx) || 1;
+  const cached = sessionCookieMap.get(numIdx);
+  const finalCookie = String(cookie || cached?.cookie || '').trim();
+  if (!finalCookie) {
+    throw new Error('Không tìm thấy cookie cho dòng này — vui lòng Check lời mời lại');
+  }
+  const item = cached
+    ? { ...cached, cookie: finalCookie }
+    : {
+        idx: numIdx,
+        label: '',
+        cookie: finalCookie,
+        cookiePreview: finalCookie.length > 42 ? finalCookie.slice(0, 42) + '...' : finalCookie
+      };
+  const proxyPool = await loadProxyPool();
+  const row = await checkCookieInvitation(item, country, proxyPool, { autoSolveCaptcha: true });
+  if (item.cookie && item.cookie !== finalCookie) {
+    sessionCookieMap.set(numIdx, { ...item });
+  }
+  return {
+    success: row.status !== 'captcha' && row.status !== 'error' && row.status !== 'cookie_error',
+    row,
+    message: row.message
+  };
+}
+
+async function startSolveCaptchaBatch({ country, idxs = [] }) {
+  if (batchJob.running) {
+    return { alreadyRunning: true, ...getBatchStatus(0) };
+  }
+
+  const meta = getCountryMeta(country || batchJob.country || 'vn');
+  const wantedSet = new Set(
+    Array.isArray(idxs)
+      ? idxs.map((v) => Number(v)).filter((v) => !isNaN(v) && v > 0)
+      : []
+  );
+
+  const workItems = [];
+  if (wantedSet.size > 0) {
+    for (const idx of wantedSet) {
+      const cached = sessionCookieMap.get(idx);
+      if (cached && cached.cookie) workItems.push({ ...cached });
+    }
+  } else {
+    for (const r of batchJob.results || []) {
+      if (r.status === 'captcha') {
+        const cached = sessionCookieMap.get(Number(r.idx));
+        if (cached && cached.cookie) workItems.push({ ...cached });
+      }
+    }
+  }
+
+  if (workItems.length === 0) {
+    throw new Error('Không có dòng nào đang ở trạng thái Cần giải Captcha trong phiên hiện tại');
+  }
+
+  const jobId = batchJob.jobId + 1;
+  batchJob = {
+    jobId,
+    mode: 'solve_captcha',
+    country: meta.code,
+    running: true,
+    stopRequested: false,
+    total: workItems.length,
+    done: 0,
+    stats: {
+      hasInvitation: 0,
+      joined: 0,
+      inMcn: 0,
+      noInvitation: 0,
+      captcha: 0,
+      cookieError: 0,
+      error: 0
+    },
+    startedAt: Date.now(),
+    finishedAt: null,
+    results: []
+  };
+
+  const proxyPool = await loadProxyPool();
+  let cursor = 0;
+
+  const worker = async () => {
+    while (true) {
+      if (batchJob.stopRequested || batchJob.jobId !== jobId) return;
+      const i = cursor++;
+      if (i >= workItems.length) return;
+      const item = workItems[i];
+      let res;
+      try {
+        res = await checkCookieInvitation(item, meta.code, proxyPool, { autoSolveCaptcha: true });
+      } catch (e) {
+        res = {
+          idx: item.idx,
+          label: item.label || '',
+          cookiePreview: item.cookiePreview,
+          country: meta.code,
+          username: '',
+          affiliateId: '',
+          status: 'captcha',
+          invitations: [],
+          ongoingMcn: null,
+          pendingRequestCount: 0,
+          joinStatus: null,
+          message: e.message || 'Lỗi giải Captcha tự động'
+        };
+      }
+      if (batchJob.jobId !== jobId) return;
+      batchJob.done++;
+      tallyStatus(res);
+      batchJob.results.push(res);
+    }
+  };
+
+  const workerCount = Math.min(2, workItems.length);
+  Promise.all(Array.from({ length: workerCount }, () => worker())).finally(() => {
+    if (batchJob.jobId === jobId) {
+      batchJob.running = false;
+      batchJob.finishedAt = Date.now();
+    }
+  });
+
+  return { alreadyRunning: false, ...getBatchStatus(0) };
+}
+
+async function solveSeedCookieCaptcha({ country, seedCookie = '' }) {
+  const meta = getCountryMeta(country || 'ph');
+  const raw = String(seedCookie || '').trim();
+  if (!raw || !raw.includes('=')) {
+    throw new Error('Vui lòng dán 1 cookie sạch cùng thị trường vào ô Cookie mồi trước khi bấm Kéo mồi');
+  }
+
+  const proxyPool = await loadProxyPool();
+  const candidates = [''];
+  if (proxyPool.length > 0) candidates.push(proxyPool[0]);
+
+  let lastRes = null;
+  for (const px of candidates) {
+    const solved = await shopeeCaptchaService.solveAccountCaptchaForCookie({
+      cookie: raw,
+      country: meta.code,
+      proxy: px,
+      username: '',
+      preferAptmBrowser: false,
+      headless: false,
+      maxAttempts: 8
+    });
+    lastRes = solved;
+    if (solved && solved.success && solved.cookie) {
+      const freshAc = shopeeMcnGql.extractAcCertD(solved.cookie);
+      if (freshAc) {
+        shopeeMcnGql.cacheAcCertD(meta.code, freshAc, 'seed_spcap');
+      }
+      return {
+        success: true,
+        country: meta.code,
+        cookie: solved.cookie,
+        hasAcCertD: Boolean(freshAc),
+        acLen: freshAc.length,
+        attempts: solved.attempts || 0,
+        message: freshAc
+          ? `Đã kéo lấy AC_CERT_D tươi (${freshAc.length} ký tự) cho thị trường ${meta.code.toUpperCase()} — sẵn sàng mồi cho cả danh sách!`
+          : solved.message || 'Đã giải Captcha nhưng chưa thấy AC_CERT_D mới'
+      };
+    }
+    if (!solved?.isWhiteCaptcha) break;
+  }
+
+  return {
+    success: false,
+    country: meta.code,
+    message: lastRes?.error || lastRes?.message || 'Kéo Captcha mồi chưa thành công — thử dùng 1 cookie sạch khác (không dính Captcha trắng)'
+  };
 }
 
 module.exports = {
   COUNTRY_MCN_MAP,
   parseCookieLines,
+  applySeedCookieForCountry,
+  solveSeedCookieCaptcha,
   checkCookieInvitation,
   acceptSingleInvitation,
   acceptOneBySession,
+  solveCaptchaOneBySession,
+  startSolveCaptchaBatch,
   startCheckBatch,
   startAcceptBatch,
   getBatchStatus,
